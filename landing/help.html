@@ -837,6 +837,64 @@ $TF invite "YourName"</code></pre>
         </div>
       </section>
 
+      <!-- CLI User Management Section -->
+      <section id="server-cli" class="docs-section">
+        <div class="docs-section-header">
+          <h2 class="docs-section-title">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-cyan);"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            Managing People from the Command Line
+          </h2>
+          <p class="docs-section-desc">
+            People on your server have no passwords. You create them with the server tool, and each device joins with a one-time code.
+          </p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <div class="step-title">The everyday commands</div>
+            <div class="step-text">With Docker Compose, run these from the <code>server/deploy</code> folder. The <code>deploy.sh cli</code> shortcut runs any server command for you.</div>
+            <div class="code-box">
+              <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+              <pre><code># Create a person (no password)
+./deploy.sh cli user add "Alice"
+
+# Print a pairing code: works once, expires in 10 minutes
+./deploy.sh invite "Alice"
+
+# List people and how much each one stores
+./deploy.sh cli user list
+
+# Sign one device out at once (the app can do this too)
+./deploy.sh cli revoke "Alice" &lt;device-id&gt;
+
+# Delete a person and everything they stored
+./deploy.sh cli user delete "Alice" --yes</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <div class="step-title">Make a backup</div>
+            <div class="step-text">This writes a consistent copy of the database to the <code>backups</code> folder next to the script, and it is safe to run while the server is running. Copy the files off the machine regularly.</div>
+            <div class="code-box">
+              <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+              <pre><code>./deploy.sh backup</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <div class="step-title">Without Docker</div>
+            <div class="step-text">On a bare-metal install, use the same commands with the server program itself, for example <code>taskflow_server user add "Alice"</code> and <code>taskflow_server invite "Alice"</code>. The full list is in <a href="https://github.com/polla-fattah/ToDoz/blob/main/server/README.md" target="_blank" rel="noopener noreferrer">the server README</a>.</div>
+          </div>
+        </div>
+      </section>
+
       <!-- Google Calendar Sync Section -->
       <section id="google-calendar" class="docs-section">
         <div class="docs-section-header">
@@ -849,7 +907,7 @@ $TF invite "YourName"</code></pre>
           </p>
         </div>
 
-        <div class="tab-container">
+        <div class="tab-container" id="ical-feed">
           <div class="tab-header">
             <button class="tab-btn active" onclick="switchTab(this, 'tab-ical')">⚡ Method 1: Instant iCal Feed (Fastest — 30 sec)</button>
             <button class="tab-btn" onclick="switchTab(this, 'tab-oauth')">🔄 Method 2: Two-Way Google OAuth Sync</button>
