@@ -73,7 +73,7 @@
       <ul>
         <li>Your tasks are stored on your own device.</li>
         <li>There are <strong>no ads, no analytics and no tracking</strong> in the apps, and we do not sell or share your data.</li>
-        <li>Syncing is optional. It goes only to a server you choose: your own, or the one run by the ToDoz project at todoz.polla.dev.</li>
+        <li>The apps work fully on their own. Syncing is optional and goes only to a server <strong>you run yourself</strong>. The ToDoz project does not host anyone&rsquo;s data and receives nothing from the apps.</li>
         <li>You can export everything, and you can delete everything.</li>
       </ul>
     </div>
@@ -91,12 +91,12 @@
     </ul>
     <p>You can refuse or withdraw any of these in the phone&rsquo;s settings. The app keeps working without them, except for the feature that needs the permission.</p>
 
-    <h2>3. Sync, and the ToDoz server</h2>
-    <p>Sync is off until you enter a server address and a pairing code. After that, the app sends your task data (tasks, projects, labels, comments, places, reminders and attachments) to that server over HTTPS, so your devices stay in step.</p>
+    <h2>3. Sync, and your own server</h2>
+    <p>The apps are complete on their own and need no server. If you want your devices to stay in step, you can run a ToDoz server yourself (it is open source; see the project on GitHub). Sync is off until you type in your server&rsquo;s address and a pairing code. After that, the app sends your task data (tasks, projects, labels, comments, places, reminders and attachments) to <strong>that server only</strong>, over HTTPS. Plain http:// is accepted only on your own local network.</p>
     <ul>
-      <li><strong>Your own server:</strong> the data is held by you. The ToDoz project never sees it.</li>
-      <li><strong>The server at todoz.polla.dev</strong> is run by Polla Fattah for the ToDoz project. If you use it, it stores what you sync, so that your devices can share it. It keeps a hash of each device key, not the key itself. Like any web server it keeps access logs, with your network address and the pages requested, to run and protect the service. The site is served through Cloudflare, which handles the traffic on its way in.</li>
-      <li>The operator does not read your tasks, use them for anything else, or pass them to anyone.</li>
+      <li>The data is held by whoever runs that server, which is you. The ToDoz project never sees it and has no copy.</li>
+      <li>The apps have no built-in server address. The site at todoz.polla.dev is the project&rsquo;s website, not a sync service for the public, and the project does not store other people&rsquo;s tasks.</li>
+      <li>If somebody else runs a server and gives you access, that person controls the data on it, and their policy applies to it.</li>
     </ul>
 
     <h2>4. Connections you can turn on</h2>
@@ -109,7 +109,7 @@
     </ul>
 
     <h2>5. This website</h2>
-    <p>The pages at todoz.polla.dev load their fonts from Google Fonts, which means Google can see your network address when a page loads. The website sets no tracking or advertising cookies and has no analytics.</p>
+    <p>The pages at todoz.polla.dev load their fonts from Google Fonts, which means Google can see your network address when a page loads. The website sets no tracking or advertising cookies and has no analytics. Like any web server, it keeps ordinary access logs (network address, page requested, time) to run and protect the site. The site is served through Cloudflare, which handles the traffic on its way in.</p>
 
     <h2>6. What we never do</h2>
     <ul>
@@ -121,9 +121,8 @@
     <h2>7. Your choices</h2>
     <ul>
       <li><strong>Export:</strong> make a backup file of everything, from the app&rsquo;s settings.</li>
-      <li><strong>Delete:</strong> Settings has &ldquo;Delete all my data&rdquo;, which erases everything on the device and, if you tick the box, your account and data on the server too. Ordinary access logs on the server are not part of your account and are kept only for running and protecting the service. Backups you made yourself are yours to delete.</li>
+      <li><strong>Delete:</strong> Settings has &ldquo;Delete all my data&rdquo;, which erases everything on the device and, if you tick the box, your account and data on your sync server too. Backups you made yourself are yours to delete. Because the ToDoz project holds no copy of your data, there is nothing for us to delete.</li>
       <li><strong>Sign devices and keys out:</strong> remove a device, API key or calendar link whenever you like.</li>
-      <li>If you use todoz.polla.dev and cannot reach the app, ask for your data to be deleted through the contact below.</li>
     </ul>
 
     <h2>8. Children</h2>
