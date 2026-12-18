@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -210,6 +211,7 @@ class SettingsScreen extends StatelessWidget {
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HelpScreen())),
         ),
         const _Heading('About'),
+        const _VersionTile(),
         const ListTile(
           title: Text('ToDoz'),
           subtitle: Text(
@@ -610,6 +612,30 @@ class _PermissionTileState extends State<_PermissionTile> {
             },
     );
   }
+}
+
+/// "Version 1.0.0 (build 2)", read from the installed app itself, so it can never drift from pubspec.yaml.
+class _VersionTile extends StatelessWidget {
+  const _VersionTile();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<PackageInfo>(
+        future: PackageInfo.fromPlatform(),
+        builder: (context, snap) {
+          final info = snap.data;
+          final text = info == null
+              ? ''
+              : info.buildNumber.isEmpty
+                  ? info.version
+                  : '${info.version} (build ${info.buildNumber})';
+          return ListTile(
+            key: const Key('about-version'),
+            leading: const Icon(Icons.info_outline),
+            title: const Text('Version'),
+            subtitle: Text(text),
+          );
+        },
+      );
 }
 
 class _Heading extends StatelessWidget {

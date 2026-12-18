@@ -48,8 +48,8 @@ Tick a box when it is done: change `[ ]` to `[x]`.
 
 ## Other parts, later
 
-- [ ] Rebuild the Windows installer with the new logo (the one on the website is still October's)
+- [x] Rebuild the Windows installer with the new logo (on the website since 18 December 2026)
 - [ ] Windows code signing
-- [ ] Show the app version in Settings > About
+- [x] Show the app version in Settings > About
 - [ ] Fix the dead `#server-cli` link in `landing/help.html`
 - [ ] Web registration and admin page (decide: invite only, or open with approval)
