@@ -373,7 +373,7 @@
         <ul class="docs-nav-list">
           <li><a href="#self-hosting" class="docs-nav-link">Server Deployment</a></li>
           <li><a href="#device-pairing" class="docs-nav-link">Device Pairing</a></li>
-          <li><a href="#server-cli" class="docs-nav-link">CLI User Management</a></li>
+          <li><a href="#server-cli" class="docs-nav-link">People: CLI and Admin Page</a></li>
         </ul>
       </div>
 
@@ -856,10 +856,10 @@ $TF invite "YourName"</code></pre>
         <div class="docs-section-header">
           <h2 class="docs-section-title">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-cyan);"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-            Managing People from the Command Line
+            Managing People: Command Line and Admin Page
           </h2>
           <p class="docs-section-desc">
-            People on your server have no passwords. You create them with the server tool, and each device joins with a one-time code.
+            For people who run their own server. There are no passwords: you add people with the server tool or the admin page in your browser, and each device joins with a one-time code.
           </p>
         </div>
 
@@ -908,7 +908,7 @@ $TF invite "YourName"</code></pre>
                 <li>rename a person, sign out one device, or delete a person (you type their name to confirm);</li>
                 <li><strong>Back up everything</strong>: download a copy of the whole database. It holds everyone's tasks but not attachment files, and anyone who gets it can read it, so keep it somewhere safe.</li>
               </ul>
-              Only a sign-in made on the web page works here. A script or assistant token never gets these powers, even if it belongs to an admin. An admin cannot be deleted or signed out from this page, so take away admin on the command line first.
+              Only a sign-in made on the web page works here. A script or assistant token never gets these powers, even if it belongs to an admin. An admin cannot be deleted or signed out from this page, so take away admin on the command line first. If you start the server with <code>--no-web</code>, the web page and the People page are switched off, and the command line still works.
             </div>
           </div>
         </div>

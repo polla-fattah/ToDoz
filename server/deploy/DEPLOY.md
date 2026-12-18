@@ -111,10 +111,21 @@ sudo bash server/deploy/update.sh      # update after git pull
 - **Restoring:** stop the server, copy the backed-up `.sqlite` over the database (Docker: into the `taskflow-data` volume as `taskflow.sqlite`) and the `blobs` folder next to it, start it, then each device syncs again.
 - **Lost phone:** Settings, Sync on another device lists devices; revoke the lost one, or run `./deploy.sh cli revoke Alice <id>`.
 - **Admin commands:** `./deploy.sh cli user list` shows people and how much each stores; `cli user delete <name> --yes` removes an account and its data.
+- **Make someone an admin:** `./deploy.sh cli user admin <name>` (add `--remove` to undo). An admin gets a **People** page in the browser (section 8), so you can do the everyday jobs without the command line.
+- **Script or assistant tokens:** `./deploy.sh cli token <name> <label> [--read-only]`.
 
 ## 8. NoteDo in the browser
 
-Open your server's address in any browser, `https://sync.example.com/app` (private mode: the `https://...ts.net/app` address). Sign in with a one-time code from `./deploy.sh invite <your name>`. It works only while you are online and shows and changes the same tasks as the apps (lists, a board with drag and drop, Quick Add, comments); it keeps nothing offline. Press Ctrl+K in it for search and commands. Sign out when you use someone else's computer. To switch the web page off entirely, add `--no-web` to the server's `serve` command.
+Open your server's address in any browser, `https://sync.example.com/app` (private mode: the `https://...ts.net/app` address). Sign in with a one-time code from `./deploy.sh invite <your name>`. It works only while you are online and shows and changes the same tasks as the apps (lists, a board with drag and drop, Quick Add, comments); it keeps nothing offline. Press Ctrl+K in it for search and commands. Sign out when you use someone else's computer. To switch the web page off entirely, add `--no-web` to the server's `serve` command (the People page goes with it).
+
+### The People page (for you, the owner)
+
+Your server is invite-only: nobody can sign up on their own. Make yourself an admin once (`./deploy.sh cli user admin "<your name>"`), sign in at `/app`, and open **People** in the sidebar. There you can add people, make a one-time sign-in code for them (10 minutes, 1 hour, 1 day or 7 days), see each person's tasks, devices, storage and last activity and the totals for the server, rename or delete a person, sign out one device, and download a **backup of the whole database**.
+
+- **"Forgot password":** ToDoz has no passwords. For someone who lost their phone or cannot get in, use **Sign out everywhere**, then make them a new code. Their tasks are kept.
+- **Only a web sign-in counts.** A script or assistant token never gets these powers, even if it belongs to an admin.
+- **Safety:** you cannot delete yourself or another admin from the page (take admin away on the command line first). Deleting a person needs their name typed.
+- **The backup** holds everyone's tasks but not attachment files, and anyone who gets it can read it. Keep it somewhere safe. `./deploy.sh backup` does the same from the command line.
 
 ## 9. Check that it works
 
