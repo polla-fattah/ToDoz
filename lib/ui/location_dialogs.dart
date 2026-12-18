@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:taskflow_core/location.dart';
+import 'package:taskflow_geofence/taskflow_geofence.dart';
 
 import '../data/database.dart';
 import '../platform/geofence_service.dart';
@@ -30,9 +31,50 @@ Future<void> addLocationReminder(BuildContext context, String taskId) async {
   final service = catalog.geofence;
   if (service == null) return;
   var status = await service.status();
-  if (geofenceProblem(status) != null && status.playServices) status = await service.requestPermissions();
+  if (!context.mounted) return;
+  if (geofenceProblem(status) != null && status.playServices) {
+    status = await requestLocationAccess(context, service, status);
+    if (!context.mounted) return;
+  }
   final problem = geofenceProblem(status);
   if (problem != null && context.mounted) showMessage(context, problem);
+}
+
+/// Asks for what a location reminder needs. Before Android's own question about location "all the time", the person
+/// gets a plain notice of what that means and agrees to it (Google Play requires this); if they say "Not now" nothing
+/// is asked and [status] comes back unchanged.
+Future<GeofenceStatus> requestLocationAccess(BuildContext context, GeofenceService service, GeofenceStatus status) async {
+  if (!status.backgroundLocation) {
+    final agreed = await showBackgroundLocationNotice(context);
+    if (!agreed || !context.mounted) return status;
+  }
+  return service.requestPermissions();
+}
+
+/// The notice shown before location "all the time" is requested: what is used, why, and that it includes when the
+/// app is closed. Returns true only if the person taps Continue (tapping outside or going back is not a yes).
+Future<bool> showBackgroundLocationNotice(BuildContext context) async {
+  final agreed = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => AlertDialog(
+      icon: const Icon(Icons.location_on_outlined),
+      title: const Text('Location, even when ToDoz is closed'),
+      scrollable: true,
+      content: const Text(
+        'To remind you when you arrive at or leave a place you saved, ToDoz needs your location "all the time", '
+        'including when the app is closed or not in use.\n\n'
+        'Android watches your saved places and tells ToDoz when you get there or leave. ToDoz does not record where you go, '
+        'keeps no location history, and never sends your own position anywhere. The places you save are part of your tasks.\n\n'
+        'On the next screen, choose "Allow all the time". You can change this later in your phone settings.',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Not now')),
+        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Continue')),
+      ],
+    ),
+  );
+  return agreed ?? false;
 }
 
 class _PlaceChooser extends StatefulWidget {

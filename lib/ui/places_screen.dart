@@ -5,6 +5,7 @@ import '../data/database.dart';
 import '../platform/geofence_service.dart';
 import 'catalog.dart';
 import 'common.dart';
+import 'location_dialogs.dart';
 import 'place_editor.dart';
 
 /// The saved places that location reminders refer to ("Work", "Home"), and whether the phone is set up to
@@ -153,7 +154,8 @@ class _SetupTileState extends State<_SetupTile> with WidgetsBindingObserver {
           ? null
           : () async {
               final service = AppScope.of(context).geofence;
-              if (service != null) await service.requestPermissions();
+              if (service != null) await requestLocationAccess(context, service, s);
+              if (!mounted) return;
               await _refresh();
             },
     );
