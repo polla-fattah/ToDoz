@@ -13,8 +13,17 @@ def sanitize_id(s):
         clean = '_' + clean
     return clean[:60]
 
+def app_version(repo_root):
+    """The version name from pubspec.yaml (the one place it is set), as major.minor.patch."""
+    with open(os.path.join(repo_root, 'pubspec.yaml'), encoding='utf-8') as f:
+        m = re.search(r'^version:\s*(\d+\.\d+\.\d+)', f.read(), re.M)
+    if not m:
+        sys.exit('pubspec.yaml has no "version: x.y.z+n" line')
+    return m.group(1)
+
 def main():
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    version = app_version(repo_root)
     release_dir = os.path.join(repo_root, 'build', 'windows', 'x64', 'runner', 'Release')
     output_msi = os.path.join(repo_root, 'landing', 'downloads', 'ToDoz-Setup.msi')
     wxs_path = os.path.join(repo_root, 'build', 'todoz.wxs')
@@ -105,7 +114,7 @@ def main():
     wxs_content = f"""<?xml version="1.0" encoding="windows-1252"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Name="ToDoz" Id="*" UpgradeCode="B8B3D937-2E89-4D88-B391-4D9EF6F3F4D2"
-    Language="1033" Codepage="1252" Version="1.0.0" Manufacturer="Polla Fattah">
+    Language="1033" Codepage="1252" Version="{version}" Manufacturer="Polla Fattah">
     <Package Id="*" Keywords="Installer" Description="ToDoz Desktop Installer"
       Comments="ToDoz Local-First Task Management" Manufacturer="Polla Fattah"
       InstallerVersion="200" Languages="1033" Compressed="yes" SummaryCodepage="1252" />

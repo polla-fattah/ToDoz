@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=5">
+  <link rel="stylesheet" href="/css/style.css?v=6">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="icon" type="image/png" sizes="32x32" href="/images/icon-192.png">
   <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
@@ -325,16 +325,16 @@
     <a href="/" class="nav-brand">
       <img src="/images/icon-192.png" width="32" height="32" alt="ToDoz Logo" class="brand-logo-img">
       <span class="brand-text"><span class="brand-to">To</span><span class="brand-doz">Doz</span></span>
-      <span class="brand-badge">Docs &amp; Guides</span>
+      <span class="brand-badge">Docs</span>
     </a>
 
     <ul class="nav-links">
       <li><a href="/" class="nav-link">Home</a></li>
+      <li><a href="/#features" class="nav-link">Features</a></li>
       <li><a href="/philosophy" class="nav-link">Philosophy</a></li>
-      <li><a href="#quick-add" class="nav-link">Quick Add</a></li>
-      <li><a href="#filters" class="nav-link">Filters</a></li>
-      <li><a href="#self-hosting" class="nav-link">Self-Hosting</a></li>
-      <li><a href="#google-calendar" class="nav-link">Google Calendar</a></li>
+      <li><a href="/#downloads" class="nav-link">Downloads</a></li>
+      <li><a href="/help" class="nav-link active" style="color: #f8fafc; font-weight: 700;">Docs &amp; Help</a></li>
+      <li><a href="/connect-ai" class="nav-link">Connect AI</a></li>
     </ul>
 
     <div class="nav-actions">
@@ -384,6 +384,8 @@
           <li><a href="#google-calendar" class="docs-nav-link">Google Calendar Sync</a></li>
           <li><a href="#ical-feed" class="docs-nav-link">Live iCal Feed</a></li>
           <li><a href="#webhooks-api" class="docs-nav-link">REST API & Webhooks</a></li>
+          <li><a href="#ai-assistants" class="docs-nav-link">AI Assistants (MCP)</a></li>
+          <li><a href="/connect-ai" class="docs-nav-link">Connect an AI: easy guide</a></li>
         </ul>
       </div>
     </aside>
@@ -994,7 +996,7 @@ POST   /api/v1/quick-add/parse          what a line would become, without saving
           <strong>AI assistants:</strong> any assistant or agent that can make web requests can use these calls. Give it its own API token (a read-only token lets it look but not change anything) and tell it the address and the calls above. Revoke the token in the same Settings page whenever you like. Treat a token like a password.
         </p>
 
-        <h3 style="color: var(--text-primary); margin: 1.5rem 0 0.75rem;">Connect Claude, ChatGPT or Gemini from the web or your phone</h3>
+        <h3 id="ai-assistants" style="color: var(--text-primary); margin: 1.5rem 0 0.75rem;">Connect Claude, ChatGPT or Gemini from the web or your phone</h3>
         <p style="color: var(--text-secondary); margin-bottom: 1rem;">
           Your ToDoz server is also a remote MCP server, so assistants that run in the cloud can reach it without installing anything. <a href="/connect-ai" style="color: var(--accent-cyan); font-weight: 600;">The short, step-by-step version is here.</a> In ToDoz make an API token for the assistant (<strong>Settings &rarr; Calendar and integrations &rarr; API access</strong>; tick <em>read only</em> if it should only look). Then give the assistant one of these addresses. The second form holds the token in the address, for apps that have no place to type a token, so keep that address private like a password:
         </p>
@@ -1037,7 +1039,7 @@ https://todoz.example.com/mcp/tf_YOUR_TOKEN    (token inside the address)</code>
   <!-- Footer -->
   <footer class="footer">
     <div class="footer-bottom">
-      <p>© 2026 ToDoz Project. Designed by <a href="https://polla.dev" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); font-weight: 600;">Polla Fattah</a>. Sovereign, Offline-First, and Open Source under MIT.</p>
+      <p>© 2026 ToDoz Project. Designed by <a href="https://polla.dev" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); font-weight: 600;">Polla Fattah</a>. Sovereign, Offline-First, and Open Source under MIT. <a href="/privacy" style="color: var(--accent-cyan); font-weight: 600;">Privacy</a></p>
     </div>
   </footer>
 
