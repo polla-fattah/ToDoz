@@ -96,7 +96,7 @@ Windows builds and plugins need **Developer Mode** (Settings, System, For develo
 
 ## Icon
 
-The icon is the ToDoz mark (a note with a check and a pen). `tool/make_icons.py` builds every size (Android adaptive, legacy and themed icons, and the Windows `.ico`) from a transparent PNG: `python tool/make_icons.py path/to/logo.png`. Without a file it draws a stand-in mark.
+The logo is `assets/branding/ToDoz-logo.svg` (the check-circle with the stacked name) and `ToDoz-check.svg` (the check-circle alone, used for the tiny 16 to 32 px icons). `python tool/make_logo_assets.py` builds every picture from the PNG renderings next to them: the Android launcher icons (adaptive, themed and legacy), the Windows `.ico` and MSIX logo, and the website and web client icons. If the logo changes, redraw the two `@2x.png` files from the SVGs (Inkscape or any SVG tool), run the script, then rebuild the web client (`python server/tool/embed_web.py`).
 
 ## Signing
 

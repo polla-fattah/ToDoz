@@ -23,9 +23,8 @@ export function Login() {
     <div className="login-wrap">
       <form className="login" onSubmit={submit}>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
-          <BrandMark size={56} />
+          <BrandMark size={120} />
         </div>
-        <h1><span>To</span><span style={{ color: '#007aff' }}>Doz</span></h1>
         <p>Sign in to see your tasks in the browser.</p>
         <input
           autoFocus

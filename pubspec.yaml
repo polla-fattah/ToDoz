@@ -132,5 +132,5 @@ msix_config:
   publisher_display_name: Polla Fattah
   identity_name: PollaFattah.ToDoz
   msix_version: 1.0.0.2
-  logo_path: assets/branding/notedo_mark.png
+  logo_path: assets/branding/todoz_mark.png
   install_certificate: false

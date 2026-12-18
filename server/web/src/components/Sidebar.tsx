@@ -67,8 +67,7 @@ export function Sidebar({ open }: { open: boolean }) {
   return (
     <nav className={`sidebar ${open ? 'open' : ''}`} aria-label="Navigation">
       <div className="brand">
-        <BrandMark size={24} />
-        <span><span style={{ color: 'var(--text)' }}>To</span><span style={{ color: '#007aff' }}>Doz</span></span>
+        <BrandMark size={44} />
       </div>
       <button className="add-btn" onClick={() => openQuickAdd()}>
         <Plus size={18} strokeWidth={2.5} /> Add task <kbd>Q</kbd>

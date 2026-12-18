@@ -4,6 +4,6 @@
     <color name="widget_text">#231918</color>
     <color name="widget_dim">#6F5B58</color>
     <color name="widget_accent">#8F4A44</color>
-    <!-- The icon has no background tile: only the mark. -->
-    <color name="ic_launcher_background">#00000000</color>
+    <!-- The launcher icon is the logo on a white tile (tool/make_logo_assets.py draws the logo layer). -->
+    <color name="ic_launcher_background">#FFFFFFFF</color>
 </resources>
