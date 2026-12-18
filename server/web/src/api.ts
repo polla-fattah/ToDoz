@@ -1,3 +1,4 @@
+import type { Person, ServerStats } from './lib/people';
 import type { Comment, CompletedItem, Label, Project, QuickPreview, Section, Task, TaskPatch } from './types';
 
 export class ApiError extends Error {
@@ -61,6 +62,38 @@ export const api = {
     return request('POST', '/web/login', { code, name });
   },
   signOut: () => request<void>('DELETE', '/api/v1/session'),
+
+  // Running the server (admins only; the server refuses everyone else).
+  adminStatus: () => request<{ admin: boolean }>('GET', '/v1/admin/status').then((r) => r.admin),
+  adminPeople: () => request<{ you: string; people: Person[]; server: ServerStats }>('GET', '/v1/admin/people'),
+  adminAddPerson: (name: string) => request<{ person: Person }>('POST', '/v1/admin/people', { name }).then((r) => r.person),
+  adminRename: (id: string, name: string) => request<{ person: Person }>('POST', `/v1/admin/people/${enc(id)}`, { name }).then((r) => r.person),
+  adminCode: (id: string, minutes: number) =>
+    request<{ code: string; minutes: number; expiresAt: number }>('POST', `/v1/admin/people/${enc(id)}/invite`, { minutes }),
+  adminSignOutAll: (id: string) => request<{ devices: number; tokens: number }>('POST', `/v1/admin/people/${enc(id)}/sign-out-all`, {}),
+  adminSignOutDevice: (id: string, deviceId: string) => request<void>('DELETE', `/v1/admin/people/${enc(id)}/devices/${enc(deviceId)}`),
+  adminDelete: (id: string, confirm: string) => request<void>('POST', `/v1/admin/people/${enc(id)}/delete`, { confirm }),
+  /** The whole database as a file, to keep somewhere safe. */
+  async adminBackup(): Promise<{ blob: Blob; filename: string }> {
+    let res: Response;
+    try {
+      res = await fetch('/v1/admin/backup', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    } catch {
+      throw new ApiError('Cannot reach the server. ToDoz for the web needs a connection.', 0);
+    }
+    if (!res.ok) {
+      let message = `The server answered ${res.status}`;
+      try {
+        const json = (await res.json()) as { message?: string };
+        if (json.message) message = json.message;
+      } catch {
+        /* no body */
+      }
+      throw new ApiError(message, res.status);
+    }
+    const named = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '');
+    return { blob: await res.blob(), filename: named?.[1] ?? 'todoz-backup.sqlite' };
+  },
 
   projects: () => request<{ projects: Project[] }>('GET', '/api/v1/projects').then((r) => r.projects),
   sections: () => request<{ sections: Section[] }>('GET', '/api/v1/sections').then((r) => r.sections),

@@ -883,13 +883,38 @@ $TF invite "YourName"</code></pre>
 ./deploy.sh cli revoke "Alice" &lt;device-id&gt;
 
 # Delete a person and everything they stored
-./deploy.sh cli user delete "Alice" --yes</code></pre>
+./deploy.sh cli user delete "Alice" --yes
+
+# Make a token for a script or an AI assistant (add --read-only to let it only read)
+./deploy.sh cli token "Alice" "my script"
+
+# Let a person run the server from the web page (see the next step), or stop that
+./deploy.sh cli user admin "Alice"
+./deploy.sh cli user admin "Alice" --remove</code></pre>
             </div>
           </div>
         </div>
 
         <div class="step-card">
           <div class="step-num">2</div>
+          <div class="step-body">
+            <div class="step-title">The People page (admins only)</div>
+            <div class="step-text">
+              Your server is invite-only: nobody can sign up on their own. Make yourself an admin with <code>user admin</code> above, then sign in at <code>/app</code> on your server and open <strong>People</strong> in the sidebar. From there you can:
+              <ul>
+                <li>add a person and make them a one-time sign-in code that lasts 10 minutes, 1 hour, 1 day or 7 days;</li>
+                <li>see each person's open and finished tasks, signed-in devices, file storage and when they were last active, and the totals for the whole server;</li>
+                <li>help someone who lost their phone or cannot get in. ToDoz has no passwords, so there is nothing to reset: use <strong>Sign out everywhere</strong>, then make a new code. Their tasks are kept;</li>
+                <li>rename a person, sign out one device, or delete a person (you type their name to confirm);</li>
+                <li><strong>Back up everything</strong>: download a copy of the whole database. It holds everyone's tasks but not attachment files, and anyone who gets it can read it, so keep it somewhere safe.</li>
+              </ul>
+              Only a sign-in made on the web page works here. A script or assistant token never gets these powers, even if it belongs to an admin. An admin cannot be deleted or signed out from this page, so take away admin on the command line first.
+            </div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">3</div>
           <div class="step-body">
             <div class="step-title">Make a backup</div>
             <div class="step-text">This writes a consistent copy of the database to the <code>backups</code> folder next to the script, and it is safe to run while the server is running. Copy the files off the machine regularly.</div>
@@ -901,7 +926,7 @@ $TF invite "YourName"</code></pre>
         </div>
 
         <div class="step-card">
-          <div class="step-num">3</div>
+          <div class="step-num">4</div>
           <div class="step-body">
             <div class="step-title">Without Docker</div>
             <div class="step-text">On a bare-metal install, use the same commands with the server program itself, for example <code>taskflow_server user add "Alice"</code> and <code>taskflow_server invite "Alice"</code>. The full list is in <a href="https://github.com/polla-fattah/ToDoz/blob/main/server/README.md" target="_blank" rel="noopener noreferrer">the server README</a>.</div>

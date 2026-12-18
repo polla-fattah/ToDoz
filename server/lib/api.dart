@@ -623,6 +623,171 @@ Handler buildApi(
     return Response(204);
   }));
 
+  // --- running the server: the People page of the web client --------------------------------
+  //
+  // Only an admin (made on the server's command line, `user admin <name>`) who is signed in through the web page
+  // may use these. A token made for scripts or assistants never can, even when it belongs to an admin.
+
+  RestAuth adminAuth(Request r) {
+    final RestAuth auth;
+    try {
+      auth = apiAuth(r);
+    } on RestRefusal catch (e) {
+      throw _HttpError(e.status, e.code, e.message, headers: e.headers);
+    }
+    if (!store.isAdmin(auth.userId) || !store.isBrowserToken(auth.tokenId)) {
+      throw _HttpError(403, 'not_admin', 'Only an admin who signed in through the web page can do this');
+    }
+    if (auth.readOnly) throw _HttpError(403, 'read_only', 'This sign-in can only read');
+    return auth;
+  }
+
+  Map<String, Object?> personView(Map<String, Object?> p) {
+    final id = p['id'] as String;
+    final model = UserModel(store, id, source: 'admin');
+    final open = model.tasks().length;
+    final all = model.tasks(includeCompleted: true).length;
+    return {...p, 'openTasks': open, 'completedTasks': all - open, 'storageBytes': blobs?.usedBytes(id) ?? 0};
+  }
+
+  Map<String, Object?> findPerson(String id) {
+    for (final p in store.listPeople()) {
+      if (p['id'] == id) return p;
+    }
+    throw _HttpError(404, 'not_found', 'No such person');
+  }
+
+  /// Lets the web page ask whether to show the People page. True only for an admin signed in through the web page.
+  router.get('/v1/admin/status', (Request r) async {
+    final RestAuth auth;
+    try {
+      auth = apiAuth(r);
+    } on RestRefusal catch (e) {
+      throw _HttpError(e.status, e.code, e.message, headers: e.headers);
+    }
+    return _json(200, {'admin': store.isAdmin(auth.userId) && store.isBrowserToken(auth.tokenId)});
+  });
+
+  router.get('/v1/admin/people', (Request r) async {
+    final admin = adminAuth(r);
+    final people = [for (final p in store.listPeople()) personView(p)];
+    int sum(String key) => people.fold<int>(0, (a, p) => a + (p[key] as int));
+    return _json(200, {
+      'you': admin.userId,
+      'people': people,
+      'server': {
+        'people': people.length,
+        'openTasks': sum('openTasks'),
+        'completedTasks': sum('completedTasks'),
+        'storageBytes': sum('storageBytes'),
+        'databaseBytes': store.databaseBytes(),
+        'activeDevices': people.fold<int>(0, (a, p) => a + (p['devices'] as List).where((d) => (d as Map)['revoked'] != true).length),
+      },
+    });
+  });
+
+  router.post('/v1/admin/people', (Request r) async {
+    adminAuth(r);
+    final body = await readJson(r);
+    if (body is! Map || body['name'] is! String) throw _HttpError(400, 'bad_request', 'Send {"name": "..."}');
+    try {
+      final a = store.createUser(body['name'] as String);
+      return _json(201, {'person': personView(findPerson(a.id))});
+    } on ArgumentError catch (e) {
+      throw _HttpError(409, 'cannot_create', '${e.message}');
+    }
+  });
+
+  router.post('/v1/admin/people/<id>', (Request r, String id) async {
+    adminAuth(r);
+    findPerson(id);
+    final body = await readJson(r);
+    if (body is! Map || body['name'] is! String) throw _HttpError(400, 'bad_request', 'Send {"name": "..."}');
+    if (!store.renameUser(id, body['name'] as String)) {
+      throw _HttpError(409, 'cannot_rename', 'A name is 1 to 40 letters, digits, spaces, dots, dashes or underscores, and nobody else may have it');
+    }
+    return _json(200, {'person': personView(findPerson(id))});
+  });
+
+  /// A one-time sign-in code for a person: for a new person, or one who lost their devices ("forgot password": ToDoz has none).
+  router.post('/v1/admin/people/<id>/invite', (Request r, String id) async {
+    adminAuth(r);
+    findPerson(id);
+    final body = (r.contentLength ?? 0) > 0 ? await readJson(r) : const {};
+    final minutes = body is Map && body['minutes'] is int ? body['minutes'] as int : pairingCodeTtl.inMinutes;
+    if (!const {10, 60, 1440, 10080}.contains(minutes)) {
+      throw _HttpError(400, 'bad_request', 'A code lasts 10 minutes, 1 hour, 1 day or 7 days');
+    }
+    final code = store.createInvite(id, ttl: Duration(minutes: minutes));
+    return _json(200, {
+      'code': formatPairingCode(code),
+      'minutes': minutes,
+      'expiresAt': now().add(Duration(minutes: minutes)).millisecondsSinceEpoch ~/ 1000,
+    });
+  });
+
+  /// "Lost access": signs the person out everywhere. Pair it with a new code.
+  router.post('/v1/admin/people/<id>/sign-out-all', (Request r, String id) async {
+    final admin = adminAuth(r);
+    findPerson(id);
+    if (id == admin.userId) throw _HttpError(409, 'cannot_sign_yourself_out', 'Sign yourself out with the Sign out button, or remove one device at a time');
+    final done = store.signOutEverywhere(id);
+    return _json(200, {'devices': done.devices, 'tokens': done.tokens});
+  });
+
+  router.delete('/v1/admin/people/<id>/devices/<deviceId>', (Request r, String id, String deviceId) async {
+    adminAuth(r);
+    findPerson(id);
+    if (!store.revokeDevice(id, deviceId)) throw _HttpError(404, 'not_found', 'No such device');
+    return Response(204);
+  });
+
+  router.post('/v1/admin/people/<id>/delete', (Request r, String id) async {
+    final admin = adminAuth(r);
+    final person = findPerson(id);
+    final body = await readJson(r);
+    if (body is! Map || body['confirm'] != person['name']) {
+      throw _HttpError(400, 'confirm_required', 'Send {"confirm": "<the person\'s name>"}');
+    }
+    if (id == admin.userId) throw _HttpError(409, 'cannot_delete_yourself', 'You cannot delete yourself here');
+    if (person['isAdmin'] == true) throw _HttpError(409, 'cannot_delete_admin', 'Take away admin first, on the server: user admin <name> --remove');
+    store.deleteUser(id);
+    blobs?.deleteUser(id);
+    return Response(204);
+  });
+
+  /// A consistent copy of the whole database, for the owner to keep. It has everyone's tasks but not attachment files.
+  router.get('/v1/admin/backup', (Request r) async {
+    final admin = adminAuth(r);
+    if (!limits.allow('adminbackup:${admin.userId}', limit: 5, window: const Duration(minutes: 1))) {
+      throw _HttpError(429, 'slow_down', 'Too many requests', headers: {'retry-after': '60'});
+    }
+    final dir = Directory.systemTemp.createTempSync('todoz-backup-');
+    final file = File('${dir.path}${Platform.pathSeparator}backup.sqlite');
+    try {
+      store.backupTo(file.path);
+    } catch (_) {
+      dir.deleteSync(recursive: true);
+      rethrow;
+    }
+    Stream<List<int>> body() async* {
+      try {
+        yield* file.openRead();
+      } finally {
+        try {
+          dir.deleteSync(recursive: true);
+        } catch (_) {}
+      }
+    }
+
+    final day = now().toUtc().toIso8601String().substring(0, 10);
+    return Response(200, body: body(), headers: {
+      'content-type': 'application/octet-stream',
+      'content-length': '${file.lengthSync()}',
+      'content-disposition': 'attachment; filename="todoz-backup-$day.sqlite"',
+    });
+  });
+
   router.all('/<ignored|.*>', (Request r) => _json(404, {'error': 'not_found', 'message': 'No such route'}));
 
   // --- middleware ---------------------------------------------------------------------

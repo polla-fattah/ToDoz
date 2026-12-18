@@ -7,6 +7,7 @@ import { PrefsProvider } from './state/prefs';
 import { ToastProvider } from './state/toast';
 import { CalendarView } from './views/CalendarView';
 import { CompletedView, LabelView, TodayView, UpcomingView } from './views/SimpleViews';
+import { PeopleView } from './views/PeopleView';
 import { ProjectView } from './views/ProjectView';
 
 function Signed() {
@@ -21,6 +22,7 @@ function Signed() {
             <Route path="upcoming" element={<UpcomingView />} />
             <Route path="calendar" element={<CalendarView />} />
             <Route path="completed" element={<CompletedView />} />
+            <Route path="people" element={<PeopleView />} />
             <Route path="project/:id" element={<ProjectView />} />
             <Route path="label/:id" element={<LabelView />} />
             <Route path="*" element={<Navigate to="/today" replace />} />

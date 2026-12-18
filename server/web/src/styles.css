@@ -367,3 +367,40 @@ kbd { font: 11px var(--font); padding: 1px 6px; border: 1px solid var(--border-s
   .prop { grid-template-columns: 80px 1fr; }
   .modal-wrap { padding-top: 6vh; }
 }
+
+/* ---------------------------------------------------------------- People (admin) */
+.people .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 6px 0 18px; }
+.stat { padding: 10px 12px; border: 1px solid var(--border); border-radius: 11px; background: var(--bg-subtle); }
+.stat-n { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.stat-l { font-size: 12px; color: var(--text-3); }
+.add-person { display: flex; gap: 8px; }
+.add-person input, .rename input, .person-actions select { height: 34px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--bg); outline: none; }
+.add-person input { flex: 1; min-width: 0; }
+.add-person input:focus, .rename input:focus, .person-actions select:focus, .confirm input:focus { border-color: var(--accent); }
+.people-note { margin: 8px 0 18px; color: var(--text-3); font-size: 13px; }
+.person { border: 1px solid var(--border); border-radius: 13px; padding: 14px; margin-bottom: 12px; background: var(--bg); }
+.person-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.person-name { font-size: 16px; }
+.rename { display: flex; gap: 6px; align-items: center; flex: 1; min-width: 0; }
+.person-meta { margin: 8px 0 6px 38px; }
+.devices { list-style: none; margin: 6px 0 4px 38px; padding: 0; }
+.devices li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.devices small { color: var(--text-3); }
+.person-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0 38px; align-items: center; }
+.person-actions select { height: 28px; font-size: 13px; padding: 0 6px; }
+.code-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 0 38px; padding: 12px 14px; border-radius: 11px; background: var(--accent-soft); }
+.code-text { font: 700 24px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.12em; user-select: all; }
+.code-box small { color: var(--text-2); }
+dialog.confirm { width: min(440px, calc(100vw - 32px)); border: 0; border-radius: var(--radius-lg); padding: 20px; background: var(--bg); color: var(--text); box-shadow: var(--shadow-lg); }
+dialog.confirm::backdrop { background: var(--scrim); overflow: hidden; overscroll-behavior: contain; }
+dialog.confirm:modal { overscroll-behavior: contain; }
+dialog.confirm h1 { margin: 0 0 8px; font-size: 18px; }
+dialog.confirm p { margin: 0 0 14px; color: var(--text-2); }
+dialog.confirm label { display: grid; gap: 6px; font-size: 13px; }
+dialog.confirm input { height: 34px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--bg); outline: none; }
+.confirm-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.confirm-buttons .btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .person-meta, .devices, .person-actions, .code-box { margin-left: 0; }
+  .code-box { flex-direction: column; align-items: flex-start; }
+}

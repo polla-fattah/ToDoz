@@ -268,6 +268,13 @@ class Store {
         PRAGMA user_version = 4;
       ''');
     }
+    if (version < 5) {
+      // The people who may run the server from the web client. Set only on the server's command line.
+      db.execute('''
+        ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0;
+        PRAGMA user_version = 5;
+      ''');
+    }
   }
 
   /// Runs [body] as one all-or-nothing step. Steps can be nested.
@@ -334,6 +341,72 @@ class Store {
 
   List<Account> listUsers() =>
       [for (final r in db.select('SELECT id, name FROM users ORDER BY name')) Account(r['id'] as String, r['name'] as String)];
+
+  // --- running the server (the web "People" page, and `user admin` on the command line) ---
+
+  bool isAdmin(String userId) {
+    final r = db.select('SELECT is_admin FROM users WHERE id = ?', [userId]);
+    return r.isNotEmpty && r.first['is_admin'] == 1;
+  }
+
+  /// Makes a person an admin, or takes that away. Returns false if there is no such person.
+  bool setAdmin(String userId, bool admin) {
+    db.execute('UPDATE users SET is_admin = ? WHERE id = ?', [admin ? 1 : 0, userId]);
+    return db.updatedRows > 0;
+  }
+
+  /// Everyone, with the facts the People page shows (no task data: the caller adds counts and storage).
+  List<Map<String, Object?>> listPeople() => [
+        for (final u in db.select('SELECT id, name, created_at, is_admin FROM users ORDER BY name'))
+          {
+            'id': u['id'],
+            'name': u['name'],
+            'createdAt': u['created_at'],
+            'isAdmin': u['is_admin'] == 1,
+            'devices': [
+              for (final d in listDevices(u['id'] as String))
+                {'id': d.id, 'name': d.name, 'createdAt': d.createdAt, 'lastSeen': d.lastSeen, 'revoked': d.revoked},
+            ],
+            'activeTokens': db.select('SELECT COUNT(*) AS n FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL', [u['id']]).first['n'],
+            'lastUsedToken': db.select('SELECT MAX(last_used) AS m FROM api_tokens WHERE user_id = ?', [u['id']]).first['m'],
+          },
+      ];
+
+  /// Gives a person a new name. Returns false if the name is taken or not allowed.
+  bool renameUser(String userId, String name) {
+    final n = name.trim();
+    if (!RegExp(r'^[\p{L}\p{N} ._-]{1,40}$', unicode: true).hasMatch(n)) return false;
+    try {
+      db.execute('UPDATE users SET name = ? WHERE id = ?', [n, userId]);
+    } on SqliteException {
+      return false;
+    }
+    return db.updatedRows > 0;
+  }
+
+  /// "Lost access": signs out every device and every browser sign-in or token of [userId], and cancels unused codes.
+  /// Returns how many devices and tokens were signed out.
+  ({int devices, int tokens}) signOutEverywhere(String userId) {
+    db.execute('UPDATE devices SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [_nowSec, userId]);
+    final devices = db.updatedRows;
+    db.execute('UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [_nowSec, userId]);
+    final tokens = db.updatedRows;
+    db.execute('DELETE FROM invites WHERE user_id = ? AND used_at IS NULL', [userId]);
+    return (devices: devices, tokens: tokens);
+  }
+
+  /// True if [tokenId] is a browser sign-in (made by the web client's sign-in), not a token for scripts or assistants.
+  bool isBrowserToken(String tokenId) {
+    final r = db.select("SELECT 1 FROM api_tokens WHERE id = ? AND name LIKE 'Web browser%'", [tokenId]);
+    return r.isNotEmpty;
+  }
+
+  /// The size of the database in bytes.
+  int databaseBytes() {
+    final pages = db.select('PRAGMA page_count').first.values.first as int;
+    final size = db.select('PRAGMA page_size').first.values.first as int;
+    return pages * size;
+  }
 
   /// Removes the person, their devices, codes and every stored field (SEC-17).
   void deleteUser(String userId) {

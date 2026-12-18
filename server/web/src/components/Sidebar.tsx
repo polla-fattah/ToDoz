@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useDroppable } from '@dnd-kit/core';
-import { CalendarClock, CalendarDays, CalendarRange, CircleCheckBig, Inbox, LogOut, Monitor, Moon, Plus, Search, Sun, Tag } from 'lucide-react';
+import { CalendarClock, CalendarDays, CalendarRange, CircleCheckBig, Inbox, LogOut, Monitor, Moon, Plus, Search, Sun, Tag, Users } from 'lucide-react';
 import { todayIso } from '../lib/dates';
 import { projectColour } from '../lib/tasks';
+import { useIsAdmin } from '../state/admin';
 import { useAuth } from '../state/auth';
 import { useData } from '../state/data';
 import { usePrefs } from '../state/prefs';
@@ -35,6 +36,7 @@ function InboxLink({ count, id }: { count: number; id: string }) {
 export function Sidebar({ open }: { open: boolean }) {
   const { projects, labels, tasks, createProject, inbox } = useData();
   const { userName, signOut } = useAuth();
+  const admin = useIsAdmin();
   const { theme, cycleTheme } = usePrefs();
   const { openQuickAdd, openPalette } = useUi();
   const navigate = useNavigate();
@@ -90,6 +92,11 @@ export function Sidebar({ open }: { open: boolean }) {
         <NavLink to="/completed" className={link}>
           <CircleCheckBig size={17} /> Completed
         </NavLink>
+        {admin && (
+          <NavLink to="/people" className={link}>
+            <Users size={17} /> People
+          </NavLink>
+        )}
 
         <div className="nav-head">
           <span>Projects</span>

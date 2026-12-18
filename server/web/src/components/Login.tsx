@@ -42,7 +42,7 @@ export function Login() {
           {busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={16} />
         </button>
         <small>
-          Ask for a one-time code from the person who runs this server, or make one in the ToDoz app under Settings, Sync. It works once and expires in minutes.
+          This server is invite-only. Ask the person who runs it for a one-time code, or make one in the ToDoz app under Settings, Sync. It works once and expires.
           This web version works online only and keeps nothing offline.
         </small>
       </form>

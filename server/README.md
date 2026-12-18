@@ -22,12 +22,18 @@ taskflow_server invite <name>          print a pairing code: works once, expires
 taskflow_server user list              people and how much each stores
 taskflow_server revoke <name> <id>     sign one device out at once (the app can do this too)
 taskflow_server user delete <name> --yes
+taskflow_server user admin <name> [--remove]   let a person run the server from the web page (People)
+taskflow_server token <name> <label> [--read-only]   a token for a script or an AI assistant
 taskflow_server backup <file>          consistent copy, safe while the server runs
 taskflow_server serve [--port 8080 --host 127.0.0.1 --trust-proxy]
       [--blobs <folder> --max-file-mb 100 --quota-mb 5120]                attachment files
       [--google-client-id .. --google-client-secret .. --public-url ..]   Google Calendar connection
       [--allow-private-webhooks]                                          webhooks may call addresses on your own network
 ```
+
+### The People page (admins)
+
+The server is invite-only. Make yourself an admin with `user admin <name>`, sign in at `/app`, and open **People**: add people, make one-time sign-in codes (10 minutes, 1 hour, 1 day or 7 days), see tasks, devices, storage and last activity per person and for the whole server, sign someone out everywhere when they lose a device (ToDoz has no passwords, so a new code is the "forgot password"), rename or delete a person, and download a backup of the whole database. The routes are under `/v1/admin/`. They work only for an admin with a sign-in made on the web page; a script or assistant token is refused even when it belongs to an admin.
 
 The database path is `--db <file>` or the `TASKFLOW_DB` variable (default `data/taskflow.sqlite`).
 

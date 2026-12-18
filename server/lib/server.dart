@@ -119,11 +119,43 @@ class UserCommand extends Command<int> {
     addSubcommand(_UserAdd());
     addSubcommand(_UserList());
     addSubcommand(_UserDelete());
+    addSubcommand(_UserAdmin());
   }
   @override
   String get name => 'user';
   @override
-  String get description => 'Add, list or delete people.';
+  String get description => 'Add, list, delete or make admins of people.';
+}
+
+class _UserAdmin extends Command<int> {
+  _UserAdmin() {
+    argParser.addFlag('remove', help: 'Take admin away instead of giving it.');
+  }
+  @override
+  String get name => 'admin';
+  @override
+  String get description => 'user admin <name> [--remove]: let a person run the server from the web page (People), or stop that.';
+  @override
+  int run() {
+    final names = argResults!.rest;
+    if (names.length != 1) usageException('Give one name.');
+    final store = _open(globalResults!['db'] as String);
+    try {
+      final u = store.findUser(names.first);
+      if (u == null) {
+        stderr.writeln('No such user.');
+        return 1;
+      }
+      final remove = argResults!['remove'] == true;
+      store.setAdmin(u.id, !remove);
+      stdout.writeln(remove
+          ? '${u.name} is no longer an admin.'
+          : '${u.name} is now an admin. Sign in on the web page and open People.');
+      return 0;
+    } finally {
+      store.close();
+    }
+  }
 }
 
 class _UserAdd extends Command<int> {
@@ -159,7 +191,7 @@ class _UserList extends Command<int> {
     final store = _open(globalResults!['db'] as String);
     try {
       for (final u in store.listUsers()) {
-        stdout.writeln('${u.name}  (${store.fieldCount(u.id)} stored fields)');
+        stdout.writeln('${u.name}${store.isAdmin(u.id) ? '  [admin]' : ''}  (${store.fieldCount(u.id)} stored fields)');
         for (final d in store.listDevices(u.id)) {
           final seen = d.lastSeen == null ? 'never' : DateTime.fromMillisecondsSinceEpoch(d.lastSeen! * 1000).toIso8601String();
           stdout.writeln('  ${d.id.substring(0, 8)}  ${d.name}  last seen $seen${d.revoked ? '  REVOKED' : ''}');
