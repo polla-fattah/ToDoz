@@ -23,6 +23,8 @@ import 'progress_screen.dart';
 import 'sync_screen.dart';
 import '../sync/sync_service.dart' show SyncState;
 import 'help_screen.dart';
+import 'widget_settings_screen.dart';
+import '../platform/today_widget.dart' show TodayWidget;
 import 'when_dialogs.dart' show pickTimeMinutes;
 
 class SettingsScreen extends StatelessWidget {
@@ -52,6 +54,14 @@ class SettingsScreen extends StatelessWidget {
             }),
           ),
         ),
+        if (TodayWidget.supported)
+          ListTile(
+            leading: const Icon(Icons.widgets_outlined),
+            title: const Text('Home-screen widget'),
+            subtitle: const Text('Colour, transparency, text size and what it lists'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WidgetSettingsScreen())),
+          ),
         const _Heading('Goals and Karma'),
         SwitchListTile(
           title: const Text('Karma, streaks and goals'),

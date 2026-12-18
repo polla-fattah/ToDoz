@@ -410,6 +410,10 @@ class Repo {
   Stream<String?> watchSetting(String key) =>
       (db.select(db.settings)..where((s) => s.key.equals(key))).watchSingleOrNull().map((s) => s?.value);
 
+  /// Emits whenever a setting whose key starts with [prefix] changes (and once at the start).
+  Stream<List<Setting>> watchSettingsWithPrefix(String prefix) =>
+      (db.select(db.settings)..where((s) => s.key.like('$prefix%'))).watch();
+
   Future<String?> getSetting(String key) async =>
       (await (db.select(db.settings)..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
 
