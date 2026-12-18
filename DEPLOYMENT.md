@@ -188,6 +188,28 @@ cd server/deploy && ./deploy.sh update            # proves the whole route works
 
 The installers are not in git (`*.apk`, `*.msi` are ignored), so copy them separately after building: `tool/build_msi.py` writes `landing/downloads/ToDoz-Setup.msi` (it needs `wixl` in WSL), and the release APK is `build/app/outputs/flutter-apk/app-release.apk`. Upload both to `/opt/todoz/landing/downloads/` (as `ToDoz-Setup.msi` and `ToDoz.apk`) and compare `sha256sum` on the server with the local file.
 
+### Signing the Android app with your own key
+
+Until you do this, the release APK is signed with Android's public **debug** key. That works for the downloads on your own site, but it is not a key you own, and Google Play will not accept it. Do this once, **before** many people install the app: a phone only updates an app in place when the new APK has the same signing key, so changing the key later means everyone must uninstall first.
+
+1. Make the key (any folder outside the repository; `keytool` comes with Android Studio, in its `jbr\bin` folder, or with any JDK). Choose strong passwords:
+
+   ```
+   keytool -genkeypair -v -keystore C:\keys\todoz-release.jks -alias todoz -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+2. **Back up the `.jks` file and both passwords in two separate places.** If the key is lost, the app can never be updated under the same identity. Never commit or share it (git already ignores `*.jks`, `*.keystore` and `key.properties`).
+3. Copy `android/key.properties.example` to `android/key.properties` and fill in the path and passwords.
+4. Build as usual: `flutter build apk --release` (or `flutter build appbundle --release` for Google Play). Check who signed it:
+
+   ```
+   apksigner verify --print-certs build\app\outputs\flutter-apk\app-release.apk
+   ```
+
+   (`apksigner` is in the Android SDK's `build-tools` folder.) The first line should show your own name, not `CN=Android Debug`.
+
+If `android/key.properties` is missing, the build still works but is signed with the debug key (and Gradle prints a warning). If the file exists but is incomplete, or the keystore is not where it says, the build stops with a message, instead of quietly using the debug key. With Google Play App Signing, this key becomes the *upload* key and Google holds the real signing key, which can be recovered if you lose yours.
+
 Then reload the page in the browser (Ctrl+F5). The Windows and Android apps are not part of this: they need their own new build (`flutter build windows` / `flutter build apk`) and install.
 
 | What changed | What to do on the server |

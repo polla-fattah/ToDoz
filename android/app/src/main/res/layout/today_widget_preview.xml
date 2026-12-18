@@ -36,12 +36,24 @@
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
-            <ImageView
+            <FrameLayout
                 android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_widget_disc"
-                android:tint="#FFFF7A6B" />
+                android:layout_height="34dp">
+
+                <ImageView
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_widget_disc"
+                    android:tint="#FFFF7A6B" />
+
+                <ImageView
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:importantForAccessibility="no"
+                    android:padding="5dp"
+                    android:src="@drawable/ic_widget_plus" />
+            </FrameLayout>
         </LinearLayout>
 
         <TextView

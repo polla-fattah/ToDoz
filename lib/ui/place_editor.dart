@@ -155,7 +155,7 @@ class _PlaceEditorPageState extends State<PlaceEditorPage> {
                     onTap: (_, p) => _setPoint(p),
                   ),
                   children: [
-                    TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'com.taskflow.taskflow'),
+                    TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'dev.polla.todoz'),
                     if (_point != null)
                       CircleLayer(circles: [
                         CircleMarker(

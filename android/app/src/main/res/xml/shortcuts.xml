@@ -9,7 +9,7 @@
         android:shortcutLongLabel="@string/shortcut_new_task_long">
         <intent
             android:action="com.taskflow.taskflow.NEW_TASK"
-            android:targetPackage="com.taskflow.taskflow"
+            android:targetPackage="dev.polla.todoz"
             android:targetClass="com.taskflow.taskflow.MainActivity" />
     </shortcut>
     <shortcut
@@ -20,7 +20,7 @@
         android:shortcutLongLabel="@string/shortcut_today_long">
         <intent
             android:action="com.taskflow.taskflow.TODAY"
-            android:targetPackage="com.taskflow.taskflow"
+            android:targetPackage="dev.polla.todoz"
             android:targetClass="com.taskflow.taskflow.MainActivity" />
     </shortcut>
     <shortcut
@@ -31,7 +31,7 @@
         android:shortcutLongLabel="@string/shortcut_search_long">
         <intent
             android:action="com.taskflow.taskflow.SEARCH"
-            android:targetPackage="com.taskflow.taskflow"
+            android:targetPackage="dev.polla.todoz"
             android:targetClass="com.taskflow.taskflow.MainActivity" />
     </shortcut>
 </shortcuts>

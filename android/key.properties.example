@@ -1,0 +1,9 @@
+# Copy this file to android/key.properties (which git ignores) and fill it in.
+# The keystore and its passwords must never be committed or shared. Keep two backups: if the key is lost,
+# the app can never be updated under the same identity.
+#
+# storeFile: where the keystore is, an absolute path or one relative to the android folder.
+storeFile=C:/keys/todoz-release.jks
+storePassword=the-keystore-password
+keyAlias=todoz
+keyPassword=the-key-password
