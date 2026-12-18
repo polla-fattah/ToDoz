@@ -8,12 +8,13 @@ Sources (drawn from the SVG files next to them; redraw them if the logo ever cha
                                          unreadable (16 to 32 px icons)
 
 Writes: Android launcher icons, windows/runner/resources/app_icon.ico, assets/branding/todoz_mark.png (the MSIX logo),
-the website icons (landing/) and the web client icons (server/web/public/). The website and web client also use
+the website icons (landing/), the web client icons (server/web/public/) and the Google Play store pictures
+(assets/branding/play/: the 512 px icon and the 1024 x 500 banner). The website and web client also use
 ToDoz-logo.svg and favicon.svg directly: this script copies those too. Needs only Pillow."""
 import os
 import shutil
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BRAND = os.path.join(ROOT, 'assets', 'branding')
@@ -72,6 +73,37 @@ def ico(path_parts, big, small):
     save(frames[0], *path_parts, format='ICO', sizes=sizes, append_images=frames[1:])
 
 
+def play_assets():
+    """The two pictures the Play Console store listing asks for: a 512 px icon (full square, Google rounds the corners)
+    and the 1024 x 500 feature graphic (no transparency)."""
+    icon = Image.new('RGB', (512, 512), (255, 255, 255))
+    icon.paste(fit(LOGO, 0.74, 512), (0, 0), fit(LOGO, 0.74, 512))
+    save(icon, 'assets', 'branding', 'play', 'icon-512.png', optimize=True)
+
+    banner = Image.new('RGB', (1024, 500), (246, 249, 255))
+    d = ImageDraw.Draw(banner)
+    for x in range(1024):   # a soft fade from the left (light) to the right (a touch of blue)
+        t = x / 1023
+        d.line([(x, 0), (x, 500)], fill=(round(246 - 14 * t), round(249 - 10 * t), 255))
+    logo = LOGO.resize((round(LOGO.width * 300 / LOGO.height), 300), Image.LANCZOS)
+    banner.paste(logo, (90, 100), logo)
+    font = None
+    for name in ('segoeuib.ttf', 'arialbd.ttf', 'DejaVuSans-Bold.ttf'):
+        for folder in (os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts'), '/usr/share/fonts/truetype/dejavu'):
+            path = os.path.join(folder, name)
+            if os.path.exists(path):
+                font = ImageFont.truetype(path, 46)
+                break
+        if font:
+            break
+    if font:
+        small = ImageFont.truetype(font.path, 30)
+        d.text((560, 170), 'Tasks that stay', font=font, fill=(34, 40, 49))
+        d.text((560, 228), 'yours.', font=font, fill=(255, 89, 95))
+        d.text((560, 310), 'Offline-first. Private sync.', font=small, fill=(85, 96, 112))
+    save(banner, 'assets', 'branding', 'play', 'feature-graphic-1024x500.png', optimize=True)
+
+
 def main():
     # Windows app icon (also used by the MSI installer) and the MSIX logo.
     ico(('windows', 'runner', 'resources', 'app_icon.ico'), (256, 128, 64, 48), (32, 24, 16))
@@ -98,6 +130,7 @@ def main():
     shutil.copyfile(os.path.join(BRAND, 'ToDoz-logo.svg'), os.path.join(ROOT, 'landing', 'images', 'ToDoz-logo.svg'))
     shutil.copyfile(os.path.join(BRAND, 'ToDoz-logo.svg'), os.path.join(ROOT, 'server', 'web', 'src', 'assets', 'ToDoz-logo.svg'))
     print('copied the SVG files')
+    play_assets()
 
 
 if __name__ == '__main__':
