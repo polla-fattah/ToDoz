@@ -108,6 +108,18 @@ void main() {
       expect((await call('GET', '/app/assets/%2e%2e%2f%2e%2e%2fstore.dart')).status, 404);
     });
 
+    test('the page icons are served, and nothing else at the top of /app is', () async {
+      for (final (name, type) in [('favicon.svg', 'image/svg+xml'), ('favicon.ico', 'image/x-icon'), ('icon-192.png', 'image/png'), ('apple-touch-icon.png', 'image/png')]) {
+        final r = await api(Request('GET', Uri.parse('http://localhost/app/$name'), headers: {'x-forwarded-for': '1.2.3.4'}));
+        expect(r.statusCode, 200, reason: name);
+        expect(r.headers['content-type'], type, reason: name);
+        expect((await r.read().expand((c) => c).toList()).length, greaterThan(300), reason: name);
+      }
+      expect((await call('GET', '/app/index.html')).status, 404);
+      expect((await call('GET', '/app/store.dart')).status, 404);
+      expect((await call('GET', '/app/%2e%2e%2fstore.dart')).status, 404);
+    });
+
     test('the root address goes to it; /app/ works too', () async {
       final r = await call('GET', '/');
       expect(r.status, 302);

@@ -171,6 +171,7 @@ Handler buildApi(
     router.get('/app', (Request r) => webIndexResponse());
     router.get('/app/', (Request r) => webIndexResponse());
     router.get('/app/assets/<file>', (Request r, String file) => webAssetResponse(file));
+    router.get('/app/<file>', (Request r, String file) => webIconResponse(file));
 
     router.post('/web/login', (Request r) async {
       final ip = clientIp(r);

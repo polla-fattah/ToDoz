@@ -44,3 +44,18 @@ Response webAssetResponse(String name) {
     },
   );
 }
+
+/// The page's icons (`/app/favicon.svg` and friends): only these names, nothing else at the top of /app.
+const _iconNames = {'favicon.svg', 'favicon.ico', 'icon.png', 'icon-192.png', 'apple-touch-icon.png'};
+
+Response webIconResponse(String name) {
+  if (!_iconNames.contains(name) || !webAssets.containsKey(name)) return Response.notFound('Not found');
+  return Response.ok(
+    _bytes(name),
+    headers: {
+      'content-type': webAssets[name]!.type,
+      'cache-control': 'public, max-age=86400',
+      'content-security-policy': webContentSecurityPolicy,
+    },
+  );
+}
