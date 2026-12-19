@@ -706,6 +706,37 @@ class UserModel {
     return labels().firstWhere((l) => l['id'] == id);
   }
 
+  /// Renames or recolours a label (every task that carries it shows the change).
+  Map<String, Object?> updateLabel(String id, Map<String, Object?> body) {
+    final l = _row('labels', id);
+    if (!_live(l)) throw ModelError(404, 'No such label');
+    final edits = <FieldEdit>[];
+    if (body.containsKey('name')) {
+      final name = _name(body['name'], 'label').replaceFirst(RegExp(r'^[%@]'), '');
+      if (name.isEmpty) throw ModelError(400, 'A label needs a name');
+      for (final other in labels()) {
+        if (other['id'] != id && (other['name'] as String).toLowerCase() == name.toLowerCase()) {
+          throw ModelError(400, 'A label called "$name" already exists');
+        }
+      }
+      if (name != l!['name']) edits.add(FieldEdit('labels', id, 'name', name));
+    }
+    if (body.containsKey('color')) {
+      if (body['color'] is! int) throw ModelError(400, 'color must be a number');
+      if (body['color'] != l!['color']) edits.add(FieldEdit('labels', id, 'color', body['color']));
+    }
+    if (body.containsKey('is_favorite')) {
+      final v = body['is_favorite'] == true ? 1 : 0;
+      if (v != l!['is_favorite']) edits.add(FieldEdit('labels', id, 'is_favorite', v));
+    }
+    if (edits.isNotEmpty) {
+      edits.add(FieldEdit('labels', id, 'updated_at', _nowSec));
+      store.applyEdits(userId, source, edits);
+      reload();
+    }
+    return labels().firstWhere((x) => x['id'] == id);
+  }
+
   void deleteLabel(String id) {
     if (!_live(_row('labels', id))) throw ModelError(404, 'No such label');
     final edits = <FieldEdit>[FieldEdit('labels', id, presentColumn, false)];

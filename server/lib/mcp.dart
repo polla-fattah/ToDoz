@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
+import 'mcp_tools.dart';
 import 'model.dart';
 import 'rest.dart' show RestAuth, RestRefusal;
 import 'store.dart';
@@ -26,186 +27,14 @@ class McpContext {
 }
 
 const supportedProtocols = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const maxListedTasks = 100;
 
 const _instructions = 'ToDoz is the owner\'s task manager. Use add_task with a Quick Add line (dates like "tomorrow 5pm" or '
-    '"every monday", p1 to p4 for priority, #Project, %label). The server does not know the owner\'s time zone: when you know '
-    'their current local date and time, pass it as local_now (like 2026-10-23T14:30) so "today" and "tomorrow" mean theirs.';
-
-/// A failure the assistant should see as a tool error (not a protocol error).
-class _ToolFailure implements Exception {
-  _ToolFailure(this.message);
-  final String message;
-}
-
-class _Tool {
-  _Tool(this.name, this.title, this.description, this.properties, {this.required = const [], this.writes = false});
-  final String name;
-  final String title;
-  final String description;
-  final Map<String, Object?> properties;
-  final List<String> required;
-  final bool writes;
-
-  Map<String, Object?> toJson() => {
-        'name': name,
-        'title': title,
-        'description': description,
-        'inputSchema': {'type': 'object', 'properties': properties, if (required.isNotEmpty) 'required': required},
-        'annotations': {'title': title, 'readOnlyHint': !writes, 'destructiveHint': false, 'openWorldHint': false},
-      };
-}
-
-const _projectProp = {
-  'type': 'string',
-  'description': 'Project name or id (see list_projects). Leave out for the Inbox. A #Project written in the text takes priority.',
-};
-const _nowProp = {
-  'type': 'string',
-  'description': 'The owner\'s current local date and time like 2026-10-23T14:30, if you know it, so "tomorrow" means theirs.',
-};
-
-final _tools = <_Tool>[
-  _Tool(
-    'add_task',
-    'Add a task',
-    'Add a task to ToDoz from a Quick Add line. The line is understood the way the ToDoz apps understand it: dates and times '
-        '("tomorrow 5pm", "every monday"), priority (p1 is most urgent, p4 least), #Project, %label, and /Section. '
-        'Example: "Submit revisions tomorrow 4pm p1 #Research %writing". Returns the task that was created.',
-    {
-      'text': {'type': 'string', 'description': 'The Quick Add line, e.g. "Buy milk tomorrow 5pm p2 #Home".'},
-      'project': _projectProp,
-      'local_now': _nowProp,
-    },
-    required: ['text'],
-    writes: true,
-  ),
-  _Tool(
-    'parse_preview',
-    'Preview a Quick Add line',
-    'Show what a Quick Add line would become (title, due date and time, priority, labels, project) without saving anything. '
-        'Use it to check a date or project before add_task when unsure.',
-    {
-      'text': {'type': 'string', 'description': 'The Quick Add line to interpret.'},
-      'project': _projectProp,
-      'local_now': _nowProp,
-    },
-    required: ['text'],
-  ),
-  _Tool('list_projects', 'List projects', 'List the ToDoz projects with their ids (the Inbox is included). Use the ids or names with add_task and list_tasks.', {}),
-  _Tool(
-    'list_tasks',
-    'List tasks',
-    'List open tasks, optionally only those in one project, due on one date, or carrying one label.',
-    {
-      'project_id': {'type': 'string', 'description': 'Only tasks in this project (an id from list_projects; a project name also works).'},
-      'due_date': {'type': 'string', 'description': 'Only tasks due on this date, as YYYY-MM-DD.'},
-      'label': {'type': 'string', 'description': 'Only tasks with this label (without the % or @).'},
-    },
-  ),
-  _Tool(
-    'complete_task',
-    'Complete a task',
-    'Mark a task as done. Repeating tasks move on to their next date. Get the task id from list_tasks.',
-    {
-      'task_id': {'type': 'string', 'description': 'The id of the task, from list_tasks or add_task.'},
-      'with_subtasks': {'type': 'boolean', 'description': 'Also complete the task\'s subtasks.'},
-    },
-    required: ['task_id'],
-    writes: true,
-  ),
-];
-
-Map<String, Object?> _summary(Map<String, Object?> t) => {
-      'id': t['id'],
-      'title': t['title'],
-      'project_id': t['project_id'],
-      'priority': t['priority'],
-      if (t['due'] != null) 'due': t['due'],
-      if (t['deadline'] != null) 'deadline': t['deadline'],
-      if ((t['labels'] as List?)?.isNotEmpty ?? false) 'labels': t['labels'],
-      if ((t['description'] as String?)?.isNotEmpty ?? false) 'description': t['description'],
-      if (t['section_id'] != null) 'section_id': t['section_id'],
-      if (t['parent_id'] != null) 'parent_id': t['parent_id'],
-      if (t['is_completed'] == true) 'is_completed': true,
-    };
-
-String? _text(Map<String, Object?> args, String name, {bool required = false, int max = 2000}) {
-  final v = args[name];
-  if (v == null || (v is String && v.trim().isEmpty)) {
-    if (required) throw _ToolFailure('$name is required');
-    return null;
-  }
-  if (v is! String) throw _ToolFailure('$name must be text');
-  if (v.length > max) throw _ToolFailure('$name is too long');
-  return v.trim();
-}
-
-/// The owner's local "now" as the Quick Add parser wants it, or null to use the server's clock.
-DateTime? _localNow(Map<String, Object?> args) {
-  final raw = _text(args, 'local_now', max: 40);
-  if (raw == null) return null;
-  final d = DateTime.tryParse(raw);
-  if (d == null) throw _ToolFailure('local_now must look like 2026-10-23T14:30');
-  return DateTime(d.year, d.month, d.day, d.hour, d.minute);
-}
-
-/// A project given by id or name, as an id; null for the Inbox.
-String? _project(UserModel m, String? ref) {
-  if (ref == null) return null;
-  final all = m.projects();
-  for (final p in all) {
-    if (p['id'] == ref) return ref;
-  }
-  final named = [
-    for (final p in all)
-      if (p['is_archived'] != true && (p['name'] as String? ?? '').toLowerCase() == ref.toLowerCase()) p['id'] as String,
-  ];
-  if (named.length == 1) return named.single;
-  if (named.length > 1) throw _ToolFailure('More than one project is called "$ref". Use list_projects and pass the project id.');
-  final names = [for (final p in all) if (p['is_archived'] != true) p['name']].join(', ');
-  throw _ToolFailure('No project called "$ref". Projects: $names.');
-}
-
-Object? _callTool(UserModel m, String name, Map<String, Object?> args) {
-  try {
-    switch (name) {
-      case 'add_task':
-        final text = _text(args, 'text', required: true)!;
-        final project = _project(m, _text(args, 'project'));
-        final task = m.taskFromText(text, projectId: project ?? inboxId, today: _localNow(args));
-        return {'created': _summary(task)};
-      case 'parse_preview':
-        final text = _text(args, 'text', required: true)!;
-        final project = _project(m, _text(args, 'project'));
-        final preview = Map<String, Object?>.of(m.quickAddPreview(text, projectId: project ?? inboxId, today: _localNow(args)))..remove('tokens');
-        return preview;
-      case 'list_projects':
-        return {
-          'projects': [
-            for (final p in m.projects())
-              if (p['is_archived'] != true) {'id': p['id'], 'name': p['name'], if (p['is_inbox'] == true) 'is_inbox': true, if (p['parent_id'] != null) 'parent_id': p['parent_id']},
-          ],
-        };
-      case 'list_tasks':
-        final due = _text(args, 'due_date', max: 10);
-        if (due != null && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(due)) throw _ToolFailure('due_date must look like 2026-10-23');
-        final tasks = m.tasks(projectId: _project(m, _text(args, 'project_id')), dueDate: due, label: _text(args, 'label', max: 100));
-        return {
-          'count': tasks.length,
-          if (tasks.length > maxListedTasks) 'note': 'Showing the first $maxListedTasks; narrow it with project_id, due_date or label.',
-          'tasks': [for (final t in tasks.take(maxListedTasks)) _summary(t)],
-        };
-      case 'complete_task':
-        final id = _text(args, 'task_id', required: true, max: 100)!;
-        final done = m.closeTask(id, withSubtasks: args['with_subtasks'] == true);
-        return {'completed': _summary(done)};
-    }
-  } on ModelError catch (e) {
-    throw _ToolFailure(e.message);
-  }
-  throw _ToolFailure('No such tool: $name');
-}
+    '"every monday", p1 to p4 for priority, #Project, %label). To find tasks use list_tasks (it searches and filters, and '
+    'can show completed ones); get_task gives everything about one task; update_task changes any field, and projects, '
+    'sections and labels can be given by name. Deleting moves things to the trash (the apps keep them for 30 days), so '
+    'ask the owner before deleting anything, and before changing many tasks at once. '
+    'The server does not know the owner\'s time zone: when you know their current local date and time, pass it as '
+    'local_now (like 2026-10-23T14:30) so "today" and "tomorrow" mean theirs.';
 
 Map<String, Object?> _error(Object? id, int code, String message) => {'jsonrpc': '2.0', 'id': id, 'error': {'code': code, 'message': message}};
 
@@ -234,21 +63,21 @@ Map<String, Object?>? _handle(Object? message, McpContext c, RestAuth auth) {
     case 'ping':
       return ok(const {});
     case 'tools/list':
-      return ok({'tools': [for (final t in _tools) if (!(t.writes && auth.readOnly)) t.toJson()]});
+      return ok({'tools': [for (final t in mcpTools) if (!(t.writes && auth.readOnly)) t.toJson()]});
     case 'tools/call':
       final name = params['name'];
       if (name is! String) return _error(id, -32602, 'Give the tool name');
-      final tool = _tools.where((t) => t.name == name).firstOrNull;
+      final tool = mcpTools.where((t) => t.name == name).firstOrNull;
       if (tool == null) return _error(id, -32602, 'Unknown tool: $name');
       final args = params['arguments'] is Map ? (params['arguments'] as Map).cast<String, Object?>() : const <String, Object?>{};
       String text;
       var failed = false;
       try {
         if (tool.writes && auth.readOnly) {
-          throw _ToolFailure('This API token is read-only, so it can look at tasks but not add or change them. Make a token without "read only" in the ToDoz app under Settings > Calendar and integrations > API access.');
+          throw McpToolFailure('This API token is read-only, so it can look at tasks but not add or change them. Make a token without "read only" in the ToDoz app under Settings > Calendar and integrations > API access.');
         }
-        text = jsonEncode(_callTool(UserModel(c.store, auth.userId, source: 'mcp:${auth.tokenId}'), name, args));
-      } on _ToolFailure catch (e) {
+        text = jsonEncode(callMcpTool(UserModel(c.store, auth.userId, source: 'mcp:${auth.tokenId}'), name, args));
+      } on McpToolFailure catch (e) {
         text = e.message;
         failed = true;
       }

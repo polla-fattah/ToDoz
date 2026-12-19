@@ -54,6 +54,41 @@ void main() {
 
   Object? payload(Map<String, dynamic> result) => jsonDecode((result['content'] as List).single['text'] as String);
 
+  const readTools = ['parse_preview', 'list_projects', 'list_tasks', 'get_task', 'list_sections', 'list_labels'];
+  const writeTools = [
+    'add_task', 'complete_task', 'reopen_task', 'update_task', 'delete_task', 'bulk_update_tasks', 'bulk_delete_tasks', //
+    'create_project', 'update_project', 'delete_project', 'create_section', 'update_section', 'delete_section',
+    'create_label', 'update_label', 'delete_label',
+  ];
+
+  /// A tool call that must work; returns what it answered.
+  Future<Map> run(String tok, String tool, [Map<String, Object?> args = const {}]) async {
+    final r = await call(tok, tool, args);
+    expect(r['isError'], isNull, reason: '$tool: ${r['content']}');
+    return payload(r) as Map;
+  }
+
+  /// A tool call that must be refused; returns the message the assistant sees.
+  Future<String> refused(String tok, String tool, Map<String, Object?> args) async {
+    final r = await call(tok, tool, args);
+    expect(r['isError'], true, reason: '$tool should have failed');
+    return (r['content'] as List).single['text'] as String;
+  }
+
+  Future<Map> addTask(String tok, String text, [Map<String, Object?> extra = const {}]) async =>
+      (await run(tok, 'add_task', {'text': text, 'local_now': '2026-10-19T09:00', ...extra}))['created'] as Map;
+
+  Future<String> rest(String tok, String path, Map<String, Object?> body) async {
+    final r = await post(path, body, token: tok);
+    expect(r.status, 201, reason: '$path: ${r.text}');
+    return r.json['id'] as String;
+  }
+
+  Future<List<Map>> listed(String tok, [Map<String, Object?> args = const {}]) async =>
+      [for (final x in (await run(tok, 'list_tasks', {'local_now': '2026-10-19T09:00', ...args}))['tasks'] as List) x as Map];
+
+  Future<List<String>> titles(String tok, [Map<String, Object?> args = const {}]) async => [for (final x in await listed(tok, args)) x['title'] as String];
+
   group('the handshake', () {
     test('initialize answers with the protocol version it shares, its name and the tools capability', () async {
       final t = tokenFor(alice);
@@ -158,15 +193,21 @@ void main() {
     late String t;
     setUp(() => t = tokenFor(alice));
 
-    test('lists the five tools with schemas; a read-only token sees only the ones that read', () async {
+    test('lists every tool with a schema; a read-only token sees only the ones that read, and the hints are honest', () async {
       final all = (await post('/mcp', rpc('tools/list'), token: t)).json['result']['tools'] as List;
-      expect(all.map((e) => e['name']), unorderedEquals(['add_task', 'parse_preview', 'list_projects', 'list_tasks', 'complete_task']));
+      expect(all.map((e) => e['name']), unorderedEquals([...readTools, ...writeTools]));
       for (final tool in all) {
         expect(tool['inputSchema']['type'], 'object');
         expect(tool['description'], isNotEmpty);
       }
       final ro = (await post('/mcp', rpc('tools/list'), token: tokenFor(alice, readOnly: true))).json['result']['tools'] as List;
-      expect(ro.map((e) => e['name']), unorderedEquals(['parse_preview', 'list_projects', 'list_tasks']));
+      expect(ro.map((e) => e['name']), unorderedEquals(readTools));
+      for (final tool in all) {
+        final name = tool['name'] as String;
+        final hints = tool['annotations'] as Map;
+        expect(hints['readOnlyHint'], readTools.contains(name), reason: name);
+        expect(hints['destructiveHint'], name.startsWith('delete_') || name.startsWith('bulk_delete'), reason: name);
+      }
     });
 
     test('add_task reads the Quick Add line, in the owner\'s time when local_now is given', () async {
@@ -264,6 +305,411 @@ void main() {
       await call(t, 'add_task', {'text': 'Shows on the phone'});
       final fields = store.exportAll(alice.id);
       expect(fields.where((f) => f.table == 'tasks' && f.value == 'Shows on the phone'), isNotEmpty);
+    });
+  });
+
+  group('answers an assistant can read', () {
+    late String t;
+    setUp(() => t = tokenFor(alice));
+
+    test('tasks come back with project, section and label names and with times, not only ids', () async {
+      final proj = await rest(t, '/api/v1/projects', {'name': 'Research'});
+      final sec = await rest(t, '/api/v1/sections', {'project_id': proj, 'name': 'Reading'});
+      await rest(t, '/api/v1/tasks', {'title': 'Read paper', 'project_id': proj, 'section_id': sec, 'labels': ['uni']});
+      await addTask(t, 'Loose end');
+      final byTitle = {for (final x in await listed(t)) x['title']: x};
+      final paper = byTitle['Read paper']!;
+      expect(paper['project_id'], proj);
+      expect(paper['project_name'], 'Research');
+      expect(paper['section_name'], 'Reading');
+      expect(paper['labels'], ['uni']);
+      expect(paper['is_completed'], false);
+      expect(paper['created_at'], startsWith('2026-10-19T09:00'));
+      expect(paper['updated_at'], startsWith('2026-10-19T09:00'));
+      expect(byTitle['Loose end']!['project_name'], 'Inbox');
+    });
+
+    test('a finished task says when, and add_task answers in the same rich shape', () async {
+      final created = await addTask(t, 'Water plants');
+      expect(created['project_name'], 'Inbox');
+      expect(created['is_completed'], false);
+      now = DateTime.utc(2026, 10, 19, 11, 30);
+      final done = (await run(t, 'complete_task', {'task_id': created['id']}))['completed'] as Map;
+      expect(done['is_completed'], true);
+      expect(done['completed_at'], startsWith('2026-10-19T11:30'));
+    });
+
+    test('get_task gives everything about one task: notes, repeat, subtasks, comments, labels, names and times', () async {
+      final proj = await rest(t, '/api/v1/projects', {'name': 'Home'});
+      final id = await rest(t, '/api/v1/tasks', {
+        'title': 'Plan trip', 'description': 'Book the train first', 'project_id': proj, 'labels': ['travel'], //
+        'due_date': '2026-10-22', 'due_time': '09:00', 'recurrence': 'every thursday', 'priority': 2,
+      });
+      final a = await rest(t, '/api/v1/tasks', {'title': 'Book train', 'parent_id': id});
+      await rest(t, '/api/v1/tasks', {'title': 'Pack bags', 'parent_id': id});
+      await rest(t, '/api/v1/comments', {'task_id': id, 'content': 'Ask Sam about dates'});
+      await run(t, 'complete_task', {'task_id': a});
+
+      final task = (await run(t, 'get_task', {'task_id': id}))['task'] as Map;
+      expect(task['title'], 'Plan trip');
+      expect(task['description'], 'Book the train first');
+      expect(task['project_name'], 'Home');
+      expect(task['labels'], ['travel']);
+      expect(task['priority'], 2);
+      expect(task['due'], {'date': '2026-10-22', 'time': '09:00', 'recurrence': 'every thursday'});
+      expect(task['is_completed'], false);
+      expect(task['created_at'], isNotEmpty);
+      final subs = {for (final s in task['subtasks'] as List) (s as Map)['title']: s['is_completed']};
+      expect(subs, {'Book train': true, 'Pack bags': false});
+      expect(((task['comments'] as List).single as Map)['content'], 'Ask Sam about dates');
+    });
+
+    test('get_task on an unknown task, or on someone else\'s, says there is no such task', () async {
+      final mine = (await addTask(t, 'Private'))['id'];
+      expect(await refused(t, 'get_task', {'task_id': 'nope'}), contains('No such task'));
+      expect(await refused(tokenFor(bob), 'get_task', {'task_id': mine}), contains('No such task'));
+      expect(await refused(t, 'get_task', {}), contains('task_id is required'));
+    });
+  });
+
+  group('finding tasks', () {
+    late String t;
+    setUp(() async {
+      t = tokenFor(alice);
+      await addTask(t, 'Old report 2026-10-10 p1');
+      await addTask(t, 'Pay rent 2026-10-19 %money');
+      await addTask(t, 'Dentist 2026-10-21 p2');
+      await addTask(t, 'Taxes 2026-10-30');
+      await addTask(t, 'Someday read');
+      await rest(t, '/api/v1/tasks', {'title': 'Water plants', 'due_date': '2026-10-22', 'recurrence': 'every thursday'});
+      await rest(t, '/api/v1/tasks', {'title': 'Call bank', 'description': 'ask about the mortgage'});
+      final done = await addTask(t, 'Finished thing 2026-10-18');
+      await run(t, 'complete_task', {'task_id': done['id']});
+    });
+
+    test('open tasks by default, soonest first with undated ones last', () async {
+      final all = await titles(t);
+      expect(all.take(5), ['Old report', 'Pay rent', 'Dentist', 'Water plants', 'Taxes']);
+      expect(all.skip(5), unorderedEquals(['Someday read', 'Call bank']));
+      expect(all, isNot(contains('Finished thing')));
+    });
+
+    test('status picks open, completed or all, so the assistant can check what is already done', () async {
+      expect(await titles(t, {'status': 'completed'}), ['Finished thing']);
+      expect(await titles(t, {'status': 'all'}), contains('Finished thing'));
+      expect((await titles(t, {'status': 'all'})).length, 8);
+      expect(await titles(t, {'status': 'open'}), isNot(contains('Finished thing')));
+      expect(await refused(t, 'list_tasks', {'status': 'finished'}), contains('status'));
+    });
+
+    test('text search looks in titles and notes, any capitals, every word must be there', () async {
+      expect(await titles(t, {'query': 'REPORT'}), ['Old report']);
+      expect(await titles(t, {'query': 'mortgage'}), ['Call bank']);
+      expect(await titles(t, {'query': 'Bank MORTGAGE'}), ['Call bank']);
+      expect(await titles(t, {'query': 'bank report'}), isEmpty);
+    });
+
+    test('date presets use the owner\'s today', () async {
+      expect(await titles(t, {'when': 'overdue'}), ['Old report']);
+      expect(await titles(t, {'when': 'today'}), ['Pay rent']);
+      expect(await titles(t, {'when': 'next_7_days'}), ['Pay rent', 'Dentist', 'Water plants']);
+      expect(await titles(t, {'when': 'tomorrow', 'local_now': '2026-10-20T08:00'}), ['Dentist']);
+      expect(await titles(t, {'when': 'overdue', 'local_now': '2026-10-30T08:00'}), ['Old report', 'Pay rent', 'Dentist', 'Water plants']);
+      expect(await titles(t, {'when': 'no_due_date'}), unorderedEquals(['Someday read', 'Call bank']));
+      expect(await refused(t, 'list_tasks', {'when': 'soonish'}), contains('when'));
+    });
+
+    test('date ranges include both ends and leave out tasks without a date', () async {
+      expect(await titles(t, {'due_after': '2026-10-21', 'due_before': '2026-10-30'}), ['Dentist', 'Water plants', 'Taxes']);
+      expect(await titles(t, {'due_before': '2026-10-10'}), ['Old report']);
+      expect(await titles(t, {'due_after': '2026-10-30'}), ['Taxes']);
+      expect(await titles(t, {'due_date': '2026-10-21'}), ['Dentist']);
+      expect(await refused(t, 'list_tasks', {'due_after': 'next week'}), contains('due_after'));
+    });
+
+    test('priority and repeat filters', () async {
+      expect(await titles(t, {'priority': 1}), ['Old report']);
+      expect(await titles(t, {'priority': 2}), ['Dentist']);
+      expect(await titles(t, {'has_recurrence': true}), ['Water plants']);
+      expect(await titles(t, {'has_recurrence': false}), isNot(contains('Water plants')));
+      expect(await refused(t, 'list_tasks', {'priority': 7}), contains('priority'));
+    });
+
+    test('a section by name (inside its project) and the subtasks of a task', () async {
+      final proj = await rest(t, '/api/v1/projects', {'name': 'Research'});
+      final sec = await rest(t, '/api/v1/sections', {'project_id': proj, 'name': 'Reading'});
+      final parent = await rest(t, '/api/v1/tasks', {'title': 'Survey', 'project_id': proj, 'section_id': sec});
+      await rest(t, '/api/v1/tasks', {'title': 'Skim abstracts', 'parent_id': parent});
+      expect(await titles(t, {'project_id': 'Research', 'section_id': 'Reading'}), unorderedEquals(['Survey', 'Skim abstracts']));
+      expect(await titles(t, {'section_id': sec}), unorderedEquals(['Survey', 'Skim abstracts']));
+      expect(await titles(t, {'parent_id': parent}), ['Skim abstracts']);
+      expect(await refused(t, 'list_tasks', {'section_id': 'Nowhere'}), contains('No section called "Nowhere"'));
+    });
+
+    test('long answers come in pages and say how to get the next one', () async {
+      final first = await run(t, 'list_tasks', {'limit': 3});
+      expect(first['count'], 7);
+      expect((first['tasks'] as List).length, 3);
+      expect(first['note'], contains('offset'));
+      final second = await run(t, 'list_tasks', {'limit': 3, 'offset': 3});
+      final last = await run(t, 'list_tasks', {'limit': 3, 'offset': 6});
+      final ids = {for (final x in [...first['tasks'] as List, ...second['tasks'] as List, ...last['tasks'] as List]) (x as Map)['id']};
+      expect(ids.length, 7);
+      expect(last.containsKey('note'), false);
+      expect(await refused(t, 'list_tasks', {'limit': 0}), contains('limit'));
+    });
+  });
+
+  group('changing tasks', () {
+    late String t;
+    setUp(() => t = tokenFor(alice));
+
+    test('update_task changes any field, taking projects, sections and labels by name', () async {
+      final proj = await rest(t, '/api/v1/projects', {'name': 'Research'});
+      await rest(t, '/api/v1/sections', {'project_id': proj, 'name': 'Reading'});
+      final id = (await addTask(t, 'Draft intro'))['id'];
+      final u = (await run(t, 'update_task', {
+        'task_id': id, 'title': 'Draft the intro', 'description': 'two pages', 'due_date': '2026-10-22', 'due_time': '15:30', //
+        'recurrence': 'every thursday', 'priority': 2, 'project_id': 'research', 'section_id': 'reading', 'labels': ['writing', 'uni'],
+      }))['updated'] as Map;
+      expect(u['title'], 'Draft the intro');
+      expect(u['description'], 'two pages');
+      expect(u['due'], {'date': '2026-10-22', 'time': '15:30', 'recurrence': 'every thursday'});
+      expect(u['priority'], 2);
+      expect(u['project_name'], 'Research');
+      expect(u['section_name'], 'Reading');
+      expect(u['labels'], ['uni', 'writing']);
+      expect(u['updated_at'], isNotEmpty);
+    });
+
+    test('null clears: no date also drops the time and repeat, no section', () async {
+      final proj = await rest(t, '/api/v1/projects', {'name': 'Research'});
+      final sec = await rest(t, '/api/v1/sections', {'project_id': proj, 'name': 'Reading'});
+      final id = await rest(t, '/api/v1/tasks', {'title': 'X', 'project_id': proj, 'section_id': sec, 'due_date': '2026-10-22', 'due_time': '09:00', 'recurrence': 'every thursday'});
+      final cleared = (await run(t, 'update_task', {'task_id': id, 'due_date': null, 'section_id': null}))['updated'] as Map;
+      expect(cleared['due'], isNull);
+      expect(cleared['section_id'], isNull);
+      expect(cleared['project_name'], 'Research');
+    });
+
+    test('a task becomes a subtask and goes back to the top, and takes its parent\'s project along', () async {
+      final proj = await rest(t, '/api/v1/projects', {'name': 'Home'});
+      final parent = await rest(t, '/api/v1/tasks', {'title': 'Garden', 'project_id': proj});
+      final child = (await addTask(t, 'Mow lawn'))['id'];
+      final inside = (await run(t, 'update_task', {'task_id': child, 'parent_id': parent}))['updated'] as Map;
+      expect(inside['parent_id'], parent);
+      expect(inside['project_name'], 'Home');
+      final top = (await run(t, 'update_task', {'task_id': child, 'parent_id': null}))['updated'] as Map;
+      expect(top['parent_id'], isNull);
+      expect(await refused(t, 'update_task', {'task_id': parent, 'parent_id': parent}), contains('inside itself'));
+    });
+
+    test('labels can be replaced, or added to and removed from without touching the rest', () async {
+      final id = (await addTask(t, 'Tag me %a %b'))['id'];
+      Future<List> labelsAfter(Map<String, Object?> change) async => ((await run(t, 'update_task', {'task_id': id, ...change}))['updated'] as Map)['labels'] as List;
+      expect(await labelsAfter({'add_labels': ['c']}), ['a', 'b', 'c']);
+      expect(await labelsAfter({'remove_labels': ['a']}), ['b', 'c']);
+      expect(await labelsAfter({'add_labels': ['%d'], 'remove_labels': ['b']}), ['c', 'd']);
+      expect(await labelsAfter({'labels': ['x']}), ['x']);
+    });
+
+    test('mistakes come back as plain messages and change nothing', () async {
+      final id = (await addTask(t, 'Stay as I am'))['id'];
+      expect(await refused(t, 'update_task', {'task_id': 'nope', 'priority': 1}), contains('No such task'));
+      expect(await refused(t, 'update_task', {'task_id': id}), contains('Nothing to change'));
+      expect(await refused(t, 'update_task', {'task_id': id, 'priority': 9}), contains('priority'));
+      expect(await refused(t, 'update_task', {'task_id': id, 'due_date': '10/22'}), contains('due_date'));
+      expect(await refused(t, 'update_task', {'task_id': id, 'title': '  '}), contains('title'));
+      expect(await refused(t, 'update_task', {'task_id': id, 'project_id': 'Nowhere'}), contains('No project called "Nowhere"'));
+      expect(await refused(t, 'update_task', {'task_id': id, 'section_id': 'Nope'}), contains('No section called "Nope"'));
+      expect(await refused(tokenFor(bob), 'update_task', {'task_id': id, 'priority': 1}), contains('No such task'));
+      final still = (await run(t, 'get_task', {'task_id': id}))['task'] as Map;
+      expect(still['title'], 'Stay as I am');
+      expect(still['priority'], 4);
+    });
+
+    test('reopen_task puts a finished task back among the open ones', () async {
+      final id = (await addTask(t, 'Back again'))['id'];
+      await run(t, 'complete_task', {'task_id': id});
+      expect(await titles(t), isEmpty);
+      final reopened = (await run(t, 'reopen_task', {'task_id': id}))['reopened'] as Map;
+      expect(reopened['is_completed'], false);
+      expect(reopened['completed_at'], isNull);
+      expect(await titles(t), ['Back again']);
+      expect(((await run(t, 'reopen_task', {'task_id': id}))['reopened'] as Map)['is_completed'], false, reason: 'already open is fine');
+      expect(await refused(t, 'reopen_task', {'task_id': 'nope'}), contains('No such task'));
+    });
+
+    test('delete_task moves a task to the trash with its subtasks, or lifts the subtasks up', () async {
+      final parent = await rest(t, '/api/v1/tasks', {'title': 'Parent'});
+      await rest(t, '/api/v1/tasks', {'title': 'Child', 'parent_id': parent});
+      final gone = await run(t, 'delete_task', {'task_id': parent});
+      expect((gone['deleted'] as Map)['title'], 'Parent');
+      expect(gone['subtasks_deleted'], 1);
+      expect(await titles(t, {'status': 'all'}), isEmpty);
+
+      final p2 = await rest(t, '/api/v1/tasks', {'title': 'Parent 2'});
+      final c2 = await rest(t, '/api/v1/tasks', {'title': 'Child 2', 'parent_id': p2});
+      final lifted = await run(t, 'delete_task', {'task_id': p2, 'with_subtasks': false});
+      expect(lifted['subtasks_deleted'], 0);
+      expect(await titles(t), ['Child 2']);
+      expect(((await run(t, 'get_task', {'task_id': c2}))['task'] as Map)['parent_id'], isNull);
+      expect(await refused(t, 'delete_task', {'task_id': p2}), contains('No such task'));
+    });
+
+    test('bulk_update_tasks changes several at once, all by the same change', () async {
+      final ids = [for (final n in ['One', 'Two', 'Three']) (await addTask(t, n))['id'] as String];
+      final r = await run(t, 'bulk_update_tasks', {'task_ids': ids, 'changes': {'priority': 1, 'add_labels': ['urgent'], 'due_date': '2026-10-21'}});
+      expect((r['updated'] as List).length, 3);
+      expect(r['failed'], isEmpty);
+      for (final x in await listed(t)) {
+        expect(x['priority'], 1);
+        expect(x['labels'], ['urgent']);
+        expect((x['due'] as Map)['date'], '2026-10-21');
+      }
+    });
+
+    test('bulk_update_tasks changes nothing when one id is unknown, and reports a task that cannot take the change', () async {
+      final ids = [for (final n in ['One', 'Two', 'Three']) (await addTask(t, n))['id'] as String];
+      final msg = await refused(t, 'bulk_update_tasks', {'task_ids': [ids.first, 'ghost'], 'changes': {'priority': 1}});
+      expect(msg, contains('ghost'));
+      expect((await listed(t)).every((x) => x['priority'] == 4), isTrue);
+
+      final r = await run(t, 'bulk_update_tasks', {'task_ids': ids, 'changes': {'parent_id': ids.first}});
+      expect(((r['failed'] as List).single as Map)['task_id'], ids.first);
+      expect(((r['failed'] as List).single as Map)['error'], contains('inside itself'));
+      expect((r['updated'] as List).length, 2);
+    });
+
+    test('bulk calls need ids and a change, and take at most 50 tasks', () async {
+      expect(await refused(t, 'bulk_update_tasks', {'task_ids': <String>[], 'changes': {'priority': 1}}), contains('task_ids'));
+      expect(await refused(t, 'bulk_update_tasks', {'task_ids': ['a'], 'changes': <String, Object?>{}}), contains('changes'));
+      expect(await refused(t, 'bulk_update_tasks', {'task_ids': [for (var i = 0; i < 51; i++) 'id$i'], 'changes': {'priority': 1}}), contains('at most 50'));
+      expect(await refused(t, 'bulk_delete_tasks', {'task_ids': [for (var i = 0; i < 51; i++) 'id$i']}), contains('at most 50'));
+    });
+
+    test('bulk_delete_tasks trashes several, or none if one id is unknown', () async {
+      final ids = [for (final n in ['One', 'Two', 'Three']) (await addTask(t, n))['id'] as String];
+      expect(await refused(t, 'bulk_delete_tasks', {'task_ids': [ids[0], 'ghost']}), contains('ghost'));
+      expect((await titles(t)).length, 3);
+      final r = await run(t, 'bulk_delete_tasks', {'task_ids': [ids[0], ids[1]]});
+      expect((r['deleted'] as List).length, 2);
+      expect(await titles(t), ['Three']);
+    });
+  });
+
+  group('projects, sections and labels', () {
+    late String t;
+    setUp(() => t = tokenFor(alice));
+
+    test('create_project takes a hex colour and a parent by name; update_project renames, favourites and archives', () async {
+      final garden = (await run(t, 'create_project', {'name': 'Garden', 'color': '#336699', 'is_favorite': true}))['created'] as Map;
+      expect(garden['name'], 'Garden');
+      expect(garden['color'], 0xFF336699);
+      expect(garden['is_favorite'], true);
+      final sub = (await run(t, 'create_project', {'name': 'Veg patch', 'parent_id': 'garden'}))['created'] as Map;
+      expect(sub['parent_id'], garden['id']);
+      final renamed = (await run(t, 'update_project', {'project_id': 'Garden', 'name': 'Yard', 'color': 255}))['updated'] as Map;
+      expect(renamed['name'], 'Yard');
+      expect(renamed['color'], 255);
+      await run(t, 'update_project', {'project_id': sub['id'], 'is_archived': true});
+      final names = ((await run(t, 'list_projects'))['projects'] as List).map((e) => (e as Map)['name']);
+      expect(names, containsAll(['Inbox', 'Yard']));
+      expect(names, isNot(contains('Veg patch')));
+      final withArchived = ((await run(t, 'list_projects', {'include_archived': true}))['projects'] as List).map((e) => (e as Map)['name']);
+      expect(withArchived, contains('Veg patch'));
+      expect(await refused(t, 'create_project', {'name': 'Bad', 'color': 'blue'}), contains('color'));
+      expect(await refused(t, 'create_project', {'name': ' '}), contains('name'));
+    });
+
+    test('delete_project sends its tasks to the Inbox, or deletes them when asked; the Inbox stays', () async {
+      final keep = await rest(t, '/api/v1/projects', {'name': 'Keep tasks'});
+      final drop = await rest(t, '/api/v1/projects', {'name': 'Drop tasks'});
+      await rest(t, '/api/v1/tasks', {'title': 'Survivor', 'project_id': keep});
+      await rest(t, '/api/v1/tasks', {'title': 'Doomed', 'project_id': drop});
+      final a = await run(t, 'delete_project', {'project_id': 'Keep tasks'});
+      expect(a['tasks_affected'], 1);
+      expect(a['tasks'], contains('Inbox'));
+      final b = await run(t, 'delete_project', {'project_id': drop, 'delete_tasks': true});
+      expect(b['tasks'], contains('deleted'));
+      final left = {for (final x in await listed(t, {'status': 'all'})) x['title']: x['project_name']};
+      expect(left, {'Survivor': 'Inbox'});
+      expect(await refused(t, 'delete_project', {'project_id': 'Inbox'}), contains('Inbox'));
+      expect(await refused(t, 'delete_project', {'project_id': 'Gone'}), contains('No project called'));
+    });
+
+    test('sections: create in a project by name, list one project or all, rename, delete', () async {
+      final research = await rest(t, '/api/v1/projects', {'name': 'Research'});
+      await rest(t, '/api/v1/projects', {'name': 'Home'});
+      final reading = (await run(t, 'create_section', {'project_id': 'research', 'name': 'Reading'}))['created'] as Map;
+      expect(reading['project_id'], research);
+      await run(t, 'create_section', {'project_id': 'Home', 'name': 'Chores'});
+      List names(Map r) => [for (final s in r['sections'] as List) (s as Map)['name']];
+      expect(names(await run(t, 'list_sections', {'project_id': 'Research'})), ['Reading']);
+      final all = await run(t, 'list_sections');
+      expect(names(all), unorderedEquals(['Reading', 'Chores']));
+      expect(((all['sections'] as List).first as Map)['project_name'], isNotEmpty);
+      final renamed = (await run(t, 'update_section', {'section_id': reading['id'], 'name': 'Papers'}))['updated'] as Map;
+      expect(renamed['name'], 'Papers');
+      final task = await rest(t, '/api/v1/tasks', {'title': 'In a section', 'project_id': research, 'section_id': reading['id']});
+      await run(t, 'delete_section', {'section_id': 'Papers', 'project_id': 'Research'});
+      final after = (await run(t, 'get_task', {'task_id': task}))['task'] as Map;
+      expect(after['section_id'], isNull);
+      expect(after['section_name'], isNull);
+      expect(names(await run(t, 'list_sections', {'project_id': 'Research'})), isEmpty);
+      expect(await refused(t, 'create_section', {'project_id': 'Nowhere', 'name': 'X'}), contains('No project called'));
+      expect(await refused(t, 'update_section', {'section_id': 'nope', 'name': 'X'}), contains('No section called'));
+    });
+
+    test('labels: create once, rename and recolour (tasks show the new name), delete (comes off tasks)', () async {
+      final home = (await run(t, 'create_label', {'name': '%Home'}))['created'] as Map;
+      expect(home['name'], 'Home');
+      expect(((await run(t, 'create_label', {'name': 'home'}))['created'] as Map)['id'], home['id'], reason: 'no duplicate');
+      await run(t, 'create_label', {'name': 'Work'});
+      final listedLabels = ((await run(t, 'list_labels'))['labels'] as List).map((e) => (e as Map)['name']);
+      expect(listedLabels, unorderedEquals(['Home', 'Work']));
+      await addTask(t, 'Vacuum %Home');
+      final renamed = (await run(t, 'update_label', {'label_id': 'home', 'name': 'House', 'color': '#FF0000'}))['updated'] as Map;
+      expect(renamed['name'], 'House');
+      expect(renamed['color'], 0xFFFF0000);
+      expect((await listed(t)).single['labels'], ['House']);
+      expect(await refused(t, 'update_label', {'label_id': 'House', 'name': 'work'}), contains('already'));
+      await run(t, 'delete_label', {'label_id': 'House'});
+      expect((await listed(t)).single['labels'], isEmpty);
+      expect(((await run(t, 'list_labels'))['labels'] as List).map((e) => (e as Map)['name']), ['Work']);
+      expect(await refused(t, 'delete_label', {'label_id': 'House'}), contains('No label called'));
+    });
+  });
+
+  group('permissions and guidance for the new tools', () {
+    test('a read-only token is refused by every tool that changes anything, with what to do about it', () async {
+      final ro = tokenFor(alice, readOnly: true);
+      for (final tool in writeTools) {
+        expect(await refused(ro, tool, {}), contains('read-only'), reason: tool);
+      }
+      for (final tool in ['list_sections', 'list_labels']) {
+        expect(await run(ro, tool), isNotEmpty, reason: tool);
+      }
+    });
+
+    test('one person\'s tasks, projects, sections and labels are never reachable by another\'s token', () async {
+      final t = tokenFor(alice);
+      final b = tokenFor(bob);
+      final proj = await rest(t, '/api/v1/projects', {'name': 'Secret'});
+      await run(t, 'create_label', {'name': 'hidden'});
+      final sec = (await run(t, 'create_section', {'project_id': proj, 'name': 'Inner'}))['created'] as Map;
+      expect(await refused(b, 'update_project', {'project_id': proj, 'name': 'Mine now'}), contains('No project called'));
+      expect(await refused(b, 'delete_section', {'section_id': sec['id']}), contains('No section called'));
+      expect(await refused(b, 'delete_label', {'label_id': 'hidden'}), contains('No label called'));
+      expect(((await run(b, 'list_projects'))['projects'] as List).map((e) => (e as Map)['name']), ['Inbox']);
+      expect((await run(b, 'list_labels'))['labels'], isEmpty);
+    });
+
+    test('the instructions tell an assistant that delete means the trash and to ask first', () async {
+      final r = await post('/mcp', rpc('initialize', {'protocolVersion': '2025-06-18'}), token: tokenFor(alice));
+      final text = r.json['result']['instructions'] as String;
+      expect(text, contains('trash'));
+      expect(text, contains('ask'));
     });
   });
 }
