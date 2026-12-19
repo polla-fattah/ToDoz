@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { activeDevices, CODE_LIFETIMES, deleteConfirmed, formatBytes, lastActive, lastSeenText, type PersonDevice } from './people';
+import { activeDevices, CODE_LIFETIMES, deleteConfirmed, formatBytes, lastActive, lastSeenText, serverAddress, type PersonDevice } from './people';
 
 const device = (over: Partial<PersonDevice> = {}): PersonDevice => ({ id: 'd', name: 'Phone', createdAt: 0, lastSeen: null, revoked: false, ...over });
+
+describe('the server address', () => {
+  it('is where this page is served from, which is where an app must connect', () => {
+    expect(serverAddress('https://todoz.polla.dev')).toBe('https://todoz.polla.dev');
+  });
+
+  it('has no trailing slash, and keeps a port', () => {
+    expect(serverAddress('https://todoz.polla.dev/')).toBe('https://todoz.polla.dev');
+    expect(serverAddress('http://192.168.1.5:8080/')).toBe('http://192.168.1.5:8080');
+  });
+
+  it('is empty when there is no real address (for example a file opened from disk)', () => {
+    expect(serverAddress('null')).toBe('');
+    expect(serverAddress('')).toBe('');
+    expect(serverAddress('file://')).toBe('');
+  });
+});
 
 describe('people helpers', () => {
   it('writes sizes the way people read them', () => {

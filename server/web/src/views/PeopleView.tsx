@@ -9,12 +9,15 @@ import {
   formatBytes,
   lastActive,
   lastSeenText,
+  serverAddress,
   type Person,
   type ServerStats,
 } from '../lib/people';
 import { useToast } from '../state/toast';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+// Where this page is served from is the address the apps connect to.
+const address = serverAddress(window.location.origin);
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 interface ShownCode {
@@ -80,10 +83,10 @@ export function PeopleView() {
     }
   }
 
-  async function copy(code: string) {
+  async function copy(text: string, done = 'Code copied') {
     try {
-      await navigator.clipboard.writeText(code);
-      toast('Code copied');
+      await navigator.clipboard.writeText(text);
+      toast(done);
     } catch {
       toast('Could not copy. Select the code and copy it by hand.', { kind: 'error' });
     }
@@ -187,6 +190,20 @@ export function PeopleView() {
               <Stat label="Attachments" value={formatBytes(stats.storageBytes)} />
             </div>
 
+            {address && (
+              <div className="address-box" role="note">
+                <div>
+                  <small>Server address (type this in ToDoz under Settings, Sync, with the sign-in code)</small>
+                  <div className="address-text" aria-label="Server address">
+                    {address}
+                  </div>
+                </div>
+                <button className="btn btn-sm" onClick={() => copy(address, 'Address copied')}>
+                  <Copy size={14} /> Copy
+                </button>
+              </div>
+            )}
+
             <form className="add-person" onSubmit={add}>
               <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Add a person (their name)" maxLength={40} aria-label="Name of the new person" />
               <button className="btn btn-primary btn-sm" type="submit" disabled={!newName.trim() || adding}>
@@ -283,7 +300,7 @@ export function PeopleView() {
                           {shown.code}
                         </div>
                         <small>
-                          Works once, for {CODE_LIFETIMES.find((c) => c.minutes === shown.minutes)?.label ?? `${shown.minutes} minutes`}. Give it to {p.name}; it is not shown again.
+                          {address ? `Server address: ${address}. ` : ''}Works once, for {CODE_LIFETIMES.find((c) => c.minutes === shown.minutes)?.label ?? `${shown.minutes} minutes`}. Give it to {p.name}; it is not shown again.
                         </small>
                       </div>
                       <button className="btn btn-sm" onClick={() => copy(shown.code)}>

@@ -1,5 +1,15 @@
 /** Small helpers for the People page (admin only). */
 
+/**
+ * The address a ToDoz app must be given to connect to this server. The web page is served by the server itself,
+ * so it is the page's own origin: it follows the server if it moves to another name or port. Empty when the page
+ * has no real address (opened from a file, say).
+ */
+export function serverAddress(origin: string): string {
+  if (!/^https?:\/\/[^/]+/i.test(origin)) return '';
+  return origin.replace(/\/+$/, '');
+}
+
 export interface PersonDevice {
   id: string;
   name: string;
