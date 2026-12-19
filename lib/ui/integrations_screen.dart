@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../sync/ai_connect.dart';
 import '../sync/sync_engine.dart';
 import '../sync/transport.dart';
+import 'ai_connect_screen.dart';
 import 'catalog.dart';
 import 'common.dart';
 
@@ -33,6 +35,8 @@ class IntegrationsScreen extends StatelessWidget {
                 final api = sync.api;
                 if (api == null) return const SizedBox.shrink();
                 return ListView(padding: const EdgeInsets.all(16), children: [
+                  AiAssistantsSection(connector: AiConnector(api, api.baseUrl)),
+                  const Divider(height: 40),
                   _GoogleSection(api: api),
                   const Divider(height: 40),
                   _FeedSection(api: api),

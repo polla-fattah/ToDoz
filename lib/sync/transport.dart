@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:taskflow_core/sharing.dart';
 import 'package:taskflow_core/sync.dart';
 
+import 'ai_connect.dart';
 import 'sync_engine.dart';
 
 /// Normalises what the owner typed: adds https:// if missing, drops a
@@ -76,7 +77,7 @@ class MeInfo {
 }
 
 /// Everything the app says to the server over HTTPS.
-class ServerApi implements SyncTransport {
+class ServerApi implements SyncTransport, AiTokenApi {
   ServerApi(this.baseUrl, {this.token, http.Client? client, this.timeout = const Duration(seconds: 30)}) : _client = client ?? http.Client();
 
   final Uri baseUrl;
@@ -219,12 +220,15 @@ class ServerApi implements SyncTransport {
 
   Future<void> googleTimeZone(String timeZone) => _send('POST', '/v1/google/time-zone', body: {'timeZone': timeZone}, ok: {204});
 
+  @override
   Future<List<Map<String, Object?>>> listApiTokens() async => [for (final t in (await _get('/v1/api-tokens'))['tokens']! as List) (t as Map).cast<String, Object?>()];
 
   /// Makes an API token; the returned string is shown once and never again.
+  @override
   Future<String> createApiToken(String name, {required bool readOnly}) async =>
       (await _send('POST', '/v1/api-tokens', body: {'name': name, 'readOnly': readOnly}, ok: {201}))['token']! as String;
 
+  @override
   Future<void> revokeApiToken(String id) => _send('DELETE', '/v1/api-tokens/$id', ok: {204});
 
   Future<List<Map<String, Object?>>> listWebhooks() async => [for (final t in (await _get('/v1/webhooks'))['webhooks']! as List) (t as Map).cast<String, Object?>()];
