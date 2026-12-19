@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:taskflow_core/sync.dart';
 
+import '../security/protected_storage.dart';
 import '../sync/background_sync.dart' show lastRunKey;
 import '../sync/sync_engine.dart';
 import '../sync/sync_service.dart';
@@ -48,7 +49,7 @@ class _PairingState extends State<_Pairing> {
   final _url = TextEditingController();
   final _code = TextEditingController();
   final _device = TextEditingController(
-    text: Platform.isAndroid ? 'Android phone' : (Platform.isWindows ? 'Windows PC' : 'My device'),
+    text: Platform.isAndroid ? 'Android phone' : (Platform.isWindows ? 'Windows PC' : (Platform.isLinux ? 'Linux PC' : 'My device')),
   );
   bool _busy = false;
   String? _error;
@@ -307,6 +308,19 @@ class _PairedState extends State<_Paired> {
       Text('Your data on the server', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 4),
       Text(_privacyNote, style: TextStyle(color: cs.outline, fontSize: 12)),
+      ValueListenableBuilder<bool>(
+        valueListenable: ProtectedStorage.fileInUse,
+        builder: (context, inFile, _) => inFile
+            ? Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'This computer has no keyring running, so the sign-in for your server is kept in a private file that only your user can read. '
+                  'Install and unlock a keyring (such as GNOME Keyring or KWallet) for stronger protection.',
+                  style: TextStyle(color: cs.outline, fontSize: 12),
+                ),
+              )
+            : const SizedBox.shrink(),
+      ),
       const SizedBox(height: 8),
       OutlinedButton.icon(
         style: OutlinedButton.styleFrom(foregroundColor: cs.error),

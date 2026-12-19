@@ -1,3 +1,5 @@
 # The deployment kit runs on Linux: keep LF line endings even when checked out on Windows.
 server/deploy/* text eol=lf
 server/Dockerfile text eol=lf
+linux/packaging/*.sh text eol=lf
+linux/packaging/*.desktop text eol=lf

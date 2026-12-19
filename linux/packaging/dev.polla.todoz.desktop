@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=ToDoz
+GenericName=To-do list
+Comment=Your tasks, on your own server
+Exec=todoz
+Icon=dev.polla.todoz
+Terminal=false
+Categories=Office;ProjectManagement;
+StartupWMClass=dev.polla.todoz

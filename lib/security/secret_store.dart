@@ -1,4 +1,4 @@
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'protected_storage.dart';
 
 /// Small secrets (the app-lock PIN hash) kept in the platform's protected
 /// storage, never in the database or in a backup.
@@ -20,21 +20,21 @@ class MemorySecretStore implements SecretStore {
 }
 
 class SecureSecretStore implements SecretStore {
-  SecureSecretStore([FlutterSecureStorage? storage]) : _storage = storage ?? const FlutterSecureStorage();
-  final FlutterSecureStorage _storage;
+  SecureSecretStore([ProtectedStorage? storage]) : _storage = storage ?? ProtectedStorage();
+  final ProtectedStorage _storage;
 
   @override
   Future<String?> read(String key) async {
     try {
-      return await _storage.read(key: key);
+      return await _storage.read(key);
     } catch (_) {
       return null;
     }
   }
 
   @override
-  Future<void> write(String key, String value) => _storage.write(key: key, value: value);
+  Future<void> write(String key, String value) => _storage.write(key, value);
 
   @override
-  Future<void> delete(String key) => _storage.delete(key: key);
+  Future<void> delete(String key) => _storage.delete(key);
 }
