@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -16,6 +18,7 @@ import '../data/database.dart';
 import '../data/repository.dart';
 import '../sync/share_notifier.dart';
 import '../ui/notification_controls.dart';
+import 'linux_background.dart';
 import 'linux_reminders.dart';
 import 'windows_shortcut.dart';
 
@@ -62,6 +65,7 @@ class NotificationService implements NotificationControls, ShareAlerts {
   final _queue = ReminderQueue();
   bool _ticking = false;
   DateTime? _lastSync;
+  BackgroundReminders? _background;
 
   static bool get _windows => !kIsWeb && Platform.isWindows;
   static bool get _linux => !kIsWeb && Platform.isLinux;
@@ -106,7 +110,42 @@ class NotificationService implements NotificationControls, ShareAlerts {
       importance: Importance.defaultImportance,
     ));
     _ready = true;
-    if (_linux) Timer.periodic(const Duration(seconds: 30), (_) => _tick());
+    if (_linux) {
+      await _startLinuxBackground();
+      Timer.periodic(const Duration(seconds: 30), (_) => _tick());
+    }
+  }
+
+  /// Linux: sets up (or removes, if the user switched it off) the timer that shows reminders while ToDoz is closed.
+  Future<void> _startLinuxBackground() async {
+    try {
+      final data = await getApplicationSupportDirectory();
+      final config = Platform.environment['XDG_CONFIG_HOME'] ?? p.join(Platform.environment['HOME'] ?? '', '.config');
+      final bg = BackgroundReminders(
+        repo,
+        LinuxBackground(dataDir: data, unitDir: Directory(p.join(config, 'systemd', 'user')), appPath: Platform.resolvedExecutable),
+      );
+      await bg.apply();
+      await bg.beat();
+      _background = bg;
+    } catch (e) {
+      debugPrint('Reminders while ToDoz is closed are not available: $e');
+    }
+  }
+
+  @override
+  bool get backgroundAvailable => _linux && (_background?.available ?? false);
+
+  @override
+  Future<bool> backgroundOn() async => await _background?.isOn() ?? false;
+
+  @override
+  Future<bool> setBackground(bool on) async {
+    final bg = _background;
+    if (bg == null) return false;
+    final running = await bg.setOn(on);
+    if (on) await sync();
+    return running;
   }
 
   /// If the app was started by tapping a notification, the task it was for. A Complete or Snooze button pressed on
@@ -233,6 +272,17 @@ class NotificationService implements NotificationControls, ShareAlerts {
         ));
       }
     }
+    final bg = _background;
+    if (bg != null) {
+      try {
+        for (final key in await bg.shown()) {
+          _queue.markShown(key);
+        }
+        await bg.publish(items);
+      } catch (e) {
+        debugPrint('Could not hand reminders to the closed-app helper: $e');
+      }
+    }
     _queue.replace(items);
     _lastSync = now;
   }
@@ -243,6 +293,7 @@ class NotificationService implements NotificationControls, ShareAlerts {
     if (!_ready || _ticking) return;
     _ticking = true;
     try {
+      await _background?.beat();
       final now = repo.now;
       final last = _lastSync;
       if (last == null || now.difference(last) > const Duration(hours: 6)) await sync();

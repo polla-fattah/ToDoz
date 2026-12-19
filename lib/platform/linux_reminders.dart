@@ -43,6 +43,14 @@ class ReminderQueue {
   /// When the next waiting reminder is due, or null.
   DateTime? get next => _waiting.isEmpty ? null : _waiting.first.at;
 
+  /// Records that a reminder was already shown by someone else (the helper that runs while ToDoz is closed), so
+  /// it is not shown again. [key] is a [QueuedNotification.key].
+  void markShown(String key) {
+    final ms = int.tryParse(key.split('@').last);
+    if (ms == null) return;
+    _done[key] = DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
   /// Replaces everything waiting with [items], leaving out any that were already shown.
   void replace(Iterable<QueuedNotification> items) {
     _waiting = [

@@ -8,4 +8,12 @@ abstract class NotificationControls {
   Future<bool> requestPermissions();
 
   Future<({bool notifications, bool exact})> permissionStatus();
+
+  /// Linux only: whether reminders can also be shown while ToDoz is closed (needs systemd).
+  bool get backgroundAvailable => false;
+
+  Future<bool> backgroundOn() async => false;
+
+  /// Switches the closed-app reminders on or off; true if they are running afterwards.
+  Future<bool> setBackground(bool on) async => false;
 }

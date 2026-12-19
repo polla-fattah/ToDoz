@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../data/repository.dart';
 import 'linux_reminders.dart';
 
 /// Linux reminders while ToDoz is closed: the app writes what is coming up to a small file, and a systemd *user*
@@ -97,7 +98,8 @@ while IFS="\$tab" read -r key at title body; do
   [ -n "\$key" ] || continue
   case "\$at" in ''|*[!0-9]*) continue ;; esac
   [ "\$at" -le "\$now" ] || continue
-  [ \$((now - at)) -le 120 ] || continue
+  # A little longer than the app's own two minutes: the app's heartbeat may still look fresh for a minute after it closes.
+  [ \$((now - at)) -le 180 ] || continue
   if [ -f "\$dir/shown.txt" ] && cut -f1 "\$dir/shown.txt" | grep -qxF -- "\$key"; then continue; fi
   if show "\$title" "\$body"; then
     printf '%s\\t%s\\n' "\$key" "\$now" >> "\$dir/shown.txt"
@@ -228,4 +230,43 @@ class LinuxBackground {
       // Still has other files in it.
     }
   }
+}
+
+/// The user's choice (a setting, on unless it says `off`) joined to the installer. This is what the notification
+/// service and the Settings switch talk to.
+class BackgroundReminders {
+  BackgroundReminders(this.repo, this.background);
+
+  static const settingKey = 'linuxBackground';
+
+  final Repo repo;
+  final LinuxBackground background;
+
+  bool get available => background.available;
+
+  Future<bool> isOn() async => await repo.getSetting(settingKey) != 'off';
+
+  /// Makes the system match the setting. True if the timer is running afterwards.
+  Future<bool> apply() async {
+    if (await isOn()) return background.enable();
+    await background.disable();
+    return false;
+  }
+
+  /// Saves the choice and applies it.
+  Future<bool> setOn(bool on) async {
+    await repo.setSetting(settingKey, on ? 'on' : 'off');
+    return apply();
+  }
+
+  /// Hands the helper the reminders that are coming up (only while the timer is installed).
+  Future<void> publish(Iterable<QueuedNotification> items) async {
+    if (background.installed) await background.writeSchedule(items);
+  }
+
+  Future<void> beat() async {
+    if (background.installed) await background.beat();
+  }
+
+  Future<Set<String>> shown() => background.shownKeys();
 }

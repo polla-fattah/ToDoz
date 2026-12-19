@@ -5,6 +5,7 @@ QueuedNotification n(int id, DateTime at, {String title = 'Task', bool digest = 
     QueuedNotification(id: id, at: at, title: title, body: 'Due', taskId: digest ? null : 't$id', digest: digest);
 
 void main() {
+  markShownTests();
   final t0 = DateTime(2026, 12, 19, 10, 0);
 
   test('nothing is due before its time, and it is due at its time, once', () {
@@ -70,5 +71,16 @@ void main() {
     expect(q.remembered, 1);
     q.takeDue(t0.add(const Duration(days: 2)));
     expect(q.remembered, 0);
+  });
+}
+
+void markShownTests() {
+  final t0 = DateTime(2026, 12, 19, 10, 0);
+  test('a reminder the closed-app helper already showed is not shown again', () {
+    final item = QueuedNotification(id: 1, at: t0, title: 'T', body: 'b', taskId: 't1');
+    final q = ReminderQueue()..markShown(item.key);
+    q.replace([item]);
+    expect(q.takeDue(t0), isEmpty);
+    expect(q.waiting, 0);
   });
 }

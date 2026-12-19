@@ -146,6 +146,7 @@ class SettingsScreen extends StatelessWidget {
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlacesScreen())),
         ),
         if (catalog.notifications?.supported ?? false) const _PermissionTile(),
+        if (Platform.isLinux && (catalog.notifications?.backgroundAvailable ?? false)) const _BackgroundTile(),
         if (!(catalog.notifications?.supported ?? false))
           const ListTile(
             leading: Icon(Icons.info_outline),
@@ -566,6 +567,46 @@ class _AutoBackupTilesState extends State<_AutoBackupTiles> {
 
 /// Shows whether reminders can fire on time and lets the owner grant the
 /// permissions (FR-N4).
+/// Linux only: reminders while ToDoz is closed, through a small timer in the user's own account.
+class _BackgroundTile extends StatefulWidget {
+  const _BackgroundTile();
+
+  @override
+  State<_BackgroundTile> createState() => _BackgroundTileState();
+}
+
+class _BackgroundTileState extends State<_BackgroundTile> {
+  bool? _on;
+  bool _failed = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    AppScope.of(context).notifications?.backgroundOn().then((v) {
+      if (mounted && _on == null) setState(() => _on = v);
+    });
+  }
+
+  Future<void> _set(bool on) async {
+    final c = AppScope.of(context).notifications;
+    setState(() => _on = on);
+    final running = await c?.setBackground(on) ?? false;
+    if (mounted) setState(() => _failed = on && !running);
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        key: const Key('linux-background'),
+        secondary: const Icon(Icons.schedule_send_outlined),
+        title: const Text('Show reminders when ToDoz is closed'),
+        subtitle: Text(_failed
+            ? 'This could not be switched on here. Reminders still appear while ToDoz is running.'
+            : 'Runs a small timer in your own account that checks once a minute. No ToDoz app stays running. These notifications are plain text, without buttons. Switching this off removes the timer.'),
+        value: _on ?? true,
+        onChanged: _on == null ? null : _set,
+      );
+}
+
 class _PermissionTile extends StatefulWidget {
   const _PermissionTile();
 
@@ -598,7 +639,7 @@ class _PermissionTileState extends State<_PermissionTile> {
       subtitle: Text(s == null
           ? 'Checking...'
           : ok
-              ? (Platform.isWindows ? 'Reminders appear as Windows notifications, also when ToDoz is closed. Focus assist or Do not disturb can hide them.' : Platform.isLinux ? 'Reminders appear as notifications while ToDoz is running, open or minimised. They do not appear after you close it.' : 'Notifications and exact alarms are allowed.')
+              ? (Platform.isWindows ? 'Reminders appear as Windows notifications, also when ToDoz is closed. Focus assist or Do not disturb can hide them.' : Platform.isLinux ? 'Reminders appear as notifications while ToDoz is running, open or minimised. The switch below decides whether they also appear after you close it.' : 'Notifications and exact alarms are allowed.')
               : [
                   if (!s.notifications) 'Notifications are off.',
                   if (!s.exact) 'Exact alarms are not allowed, so reminders may be a few minutes late.',
