@@ -87,7 +87,7 @@ show() {
     notify-send -a ToDoz -i dev.polla.todoz -- "\$1" "\$2"
   elif command -v gdbus >/dev/null 2>&1; then
     gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \\
-      --method org.freedesktop.Notifications.Notify ToDoz 0 dev.polla.todoz "\$1" "\$2" '[]' '{}' -1 >/dev/null
+      --method org.freedesktop.Notifications.Notify -- ToDoz 0 dev.polla.todoz "\$1" "\$2" '[]' '{}' -1 >/dev/null
   else
     return 1
   fi

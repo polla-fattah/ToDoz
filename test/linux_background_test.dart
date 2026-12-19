@@ -137,6 +137,24 @@ void main() {
       expect(shown().single, contains('TITLE=\$(touch ${marker.path}) `touch ${marker.path}` "q" \'s\' BODY=\$HOME'));
     });
 
+    test('without notify-send it falls back to gdbus, with titles that start with a dash intact', () async {
+      // A PATH with only the basic tools and a fake gdbus, so a real notify-send on this machine is not found.
+      final tools = Directory('${root.path}/tools')..createSync();
+      for (final t in ['date', 'stat', 'cut', 'grep', 'awk', 'mv', 'rm', 'rmdir', 'cat']) {
+        final real = ['/usr/bin/$t', '/bin/$t'].firstWhere((f) => File(f).existsSync());
+        Link('${tools.path}/$t').createSync(real);
+      }
+      File('${bin.path}/notify-send').deleteSync();
+      final fake = File('${bin.path}/gdbus')..writeAsStringSync('#!/bin/sh\nprintf "TITLE=%s BODY=%s\\n" "\${13}" "\${14}" >> "${out.path}"\n');
+      Process.runSync('chmod', ['+x', fake.path]);
+      File('${data.path}/reminders.tsv').writeAsStringSync(line('a@1', now - 10, '-dash title', 'Due'));
+      script.writeAsStringSync(notifyDueScript(Platform.resolvedExecutable));
+      final r = await Process.run('/bin/sh', [script.path, data.path],
+          environment: {'PATH': '${tools.path}:${bin.path}', 'XDG_CONFIG_HOME': '${root.path}/config', 'HOME': root.path});
+      expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+      expect(shown(), ['TITLE=-dash title BODY=Due']);
+    });
+
     test('old records in shown.txt are dropped after a day', () async {
       File('${data.path}/shown.txt').writeAsStringSync('old@1\t${now - 100000}\nnew@2\t${now - 10}\n');
       File('${data.path}/reminders.tsv').writeAsStringSync('');
