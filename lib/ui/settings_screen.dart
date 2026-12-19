@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,6 +22,7 @@ import 'lock_screen.dart';
 import '../platform/attachment_store.dart';
 import 'attachments_ui.dart' show formatBytes;
 import 'progress_screen.dart';
+import 'settings_search.dart';
 import 'sync_screen.dart';
 import '../sync/sync_service.dart' show SyncState;
 import 'help_screen.dart';
@@ -28,8 +30,103 @@ import 'widget_settings_screen.dart';
 import '../platform/today_widget.dart' show TodayWidget;
 import 'when_dialogs.dart' show pickTimeMinutes;
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final _search = TextEditingController();
+  final _anchors = <String, GlobalKey>{};
+  String? _lit; // the setting just jumped to, lit up for a moment
+  Timer? _fade;
+
+  @override
+  void dispose() {
+    _fade?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  bool get _searching => _search.text.trim().isNotEmpty;
+
+  /// Marks a setting so a search result can scroll to it and light it up.
+  Widget _anchor(String id, Widget child) {
+    final lit = _lit == id;
+    return KeyedSubtree(
+      key: _anchors.putIfAbsent(id, GlobalKey.new),
+      child: Stack(
+        key: Key('settings-anchor-$id'),
+        children: [
+          child,
+          // Drawn on top and see-through, so the tile underneath keeps its tap effect.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                key: Key('settings-glow-$id'),
+                decoration: BoxDecoration(color: lit ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.18) : Colors.transparent),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool _applies(SettingsEntry e, Catalog c) => switch (e.needs) {
+        SettingsNeeds.none => true,
+        SettingsNeeds.widgetSupport => TodayWidget.supported,
+        SettingsNeeds.karma => c.karmaEnabled,
+        SettingsNeeds.notifications => c.notifications?.supported ?? false,
+        SettingsNeeds.linuxBackground => Platform.isLinux && (c.notifications?.backgroundAvailable ?? false),
+      };
+
+  Widget _pageFor(SettingsPage page) => switch (page) {
+        SettingsPage.widget => const WidgetSettingsScreen(),
+        SettingsPage.progress => const ProgressScreen(),
+        SettingsPage.places => const PlacesScreen(),
+        SettingsPage.sync => const SyncScreen(),
+        SettingsPage.integrations => const IntegrationsScreen(),
+        SettingsPage.help => const HelpScreen(),
+      };
+
+  void _go(SettingsEntry e) {
+    final page = e.page;
+    if (page != null) {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _pageFor(page)));
+      return;
+    }
+    final id = e.anchor!;
+    _search.clear();
+    setState(() => _lit = id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _anchors[id]?.currentContext;
+      if (target != null) Scrollable.ensureVisible(target, alignment: 0.15, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
+    _fade?.cancel();
+    _fade = Timer(const Duration(milliseconds: 2500), () {
+      if (mounted) setState(() => _lit = null);
+    });
+  }
+
+  Widget _results(Catalog catalog) {
+    final found = searchSettings(_search.text).where((e) => _applies(e, catalog)).toList();
+    if (found.isEmpty) {
+      return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Nothing found for "${_search.text.trim()}". Try another word, like "backup" or "pin".', textAlign: TextAlign.center)));
+    }
+    return ListView(children: [
+      for (final e in found)
+        ListTile(
+          key: Key('settings-result-${e.id}'),
+          leading: Icon(e.page != null ? Icons.open_in_new : Icons.subdirectory_arrow_right),
+          title: Text(e.title),
+          subtitle: Text(e.group),
+          onTap: () => _go(e),
+        ),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,9 +134,33 @@ class SettingsScreen extends StatelessWidget {
     final repo = catalog.repo;
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
-      body: ListView(children: [
-        const _Heading('Appearance'),
+      body: Column(children: [
         Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: TextField(
+            key: const Key('settings-search'),
+            controller: _search,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: 'Search settings',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _searching
+                  ? IconButton(tooltip: 'Clear', icon: const Icon(Icons.close), onPressed: () => setState(_search.clear))
+                  : null,
+              isDense: true,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(28)),
+            ),
+          ),
+        ),
+        Expanded(
+            child: Stack(fit: StackFit.expand, children: [
+          Offstage(
+              offstage: _searching,
+              child: SingleChildScrollView(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const _Heading('Appearance'),
+        _anchor('appearance', Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SegmentedButton<ThemeMode>(
             segments: const [
@@ -54,7 +175,7 @@ class SettingsScreen extends StatelessWidget {
               ThemeMode.system => 'system',
             }),
           ),
-        ),
+        )),
         if (TodayWidget.supported)
           ListTile(
             leading: const Icon(Icons.widgets_outlined),
@@ -64,12 +185,12 @@ class SettingsScreen extends StatelessWidget {
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WidgetSettingsScreen())),
           ),
         const _Heading('Goals and Karma'),
-        SwitchListTile(
+        _anchor('karma', SwitchListTile(
           title: const Text('Karma, streaks and goals'),
           subtitle: const Text('Turn off to hide the goal bar, the Productivity page and celebrations.'),
           value: catalog.karmaEnabled,
           onChanged: (v) => repo.setSetting('karma.enabled', '$v'),
-        ),
+        )),
         if (catalog.karmaEnabled)
           ListTile(
             title: Text(catalog.dailyGoal == 0 ? 'Daily goal: off' : 'Daily goal: ${catalog.dailyGoal} tasks'),
@@ -78,12 +199,12 @@ class SettingsScreen extends StatelessWidget {
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProgressScreen())),
           ),
         const _Heading('Time and dates'),
-        SwitchListTile(
+        _anchor('use24h', SwitchListTile(
           title: const Text('24-hour clock'),
           value: catalog.use24h,
           onChanged: (v) => repo.setSetting('use24h', '$v'),
-        ),
-        ListTile(
+        )),
+        _anchor('weekstart', ListTile(
           title: const Text('Week starts on'),
           subtitle: Text(const ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][catalog.weekStart]),
           trailing: const Icon(Icons.chevron_right),
@@ -96,9 +217,9 @@ class SettingsScreen extends StatelessWidget {
             );
             if (picked != null) await repo.setSetting('weekStart', '$picked');
           },
-        ),
+        )),
         const _Heading('Reminders'),
-        ListTile(
+        _anchor('autoreminder', ListTile(
           title: const Text('Automatic reminder'),
           subtitle: Text(catalog.autoReminderMinutes == null
               ? 'Off'
@@ -113,8 +234,8 @@ class SettingsScreen extends StatelessWidget {
             );
             if (picked != null) await repo.setSetting('autoReminder', picked);
           },
-        ),
-        SwitchListTile(
+        )),
+        _anchor('digest', SwitchListTile(
           title: const Text('Daily digest'),
           subtitle: Text(catalog.digestMinutes == null
               ? 'A morning summary of what is due'
@@ -128,7 +249,7 @@ class SettingsScreen extends StatelessWidget {
             final m = await pickTimeMinutes(context, initial: 8 * 60);
             if (m != null) await repo.setSetting('digestTime', formatTime(m));
           },
-        ),
+        )),
         if (catalog.digestMinutes != null)
           ListTile(
             title: const Text('Digest time'),
@@ -145,8 +266,8 @@ class SettingsScreen extends StatelessWidget {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlacesScreen())),
         ),
-        if (catalog.notifications?.supported ?? false) const _PermissionTile(),
-        if (Platform.isLinux && (catalog.notifications?.backgroundAvailable ?? false)) const _BackgroundTile(),
+        if (catalog.notifications?.supported ?? false) _anchor('permission', const _PermissionTile()),
+        if (Platform.isLinux && (catalog.notifications?.backgroundAvailable ?? false)) _anchor('background', const _BackgroundTile()),
         if (!(catalog.notifications?.supported ?? false))
           const ListTile(
             leading: Icon(Icons.info_outline),
@@ -174,7 +295,7 @@ class SettingsScreen extends StatelessWidget {
           );
         }),
         const _Heading('Security'),
-        const _AppLockTiles(),
+        _anchor('applock', const _AppLockTiles()),
         ListTile(
           leading: const Icon(Icons.event_available_outlined),
           title: const Text('Calendar and integrations'),
@@ -183,27 +304,27 @@ class SettingsScreen extends StatelessWidget {
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const IntegrationsScreen())),
         ),
         const _Heading('Backup'),
-        const _AutoBackupTiles(),
-        ListTile(
+        _anchor('autobackup', const _AutoBackupTiles()),
+        _anchor('export', ListTile(
           leading: const Icon(Icons.upload_file_outlined),
           title: const Text('Export backup'),
           subtitle: const Text('Saves everything to a JSON file you choose.'),
           onTap: () => _export(context),
-        ),
-        ListTile(
+        )),
+        _anchor('restore', ListTile(
           leading: const Icon(Icons.download_outlined),
           title: const Text('Restore from backup'),
           subtitle: const Text('Works with ToDoz (TaskFlow 2.0) backups and TaskFlow 1.0 backups.'),
           onTap: () => _restore(context),
-        ),
+        )),
         const _Heading('Your data'),
-        const _StorageTiles(),
-        ListTile(
+        _anchor('storage', const _StorageTiles()),
+        _anchor('delete', ListTile(
           leading: Icon(Icons.delete_forever_outlined, color: Theme.of(context).colorScheme.error),
           title: Text('Delete all my data', style: TextStyle(color: Theme.of(context).colorScheme.error)),
           subtitle: const Text('Removes every task and setting from this device (and the server, if you choose).'),
           onTap: () => _deleteEverything(context),
-        ),
+        )),
         const _Heading('Help'),
         ListTile(
           leading: const Icon(Icons.help_outline),
@@ -212,7 +333,7 @@ class SettingsScreen extends StatelessWidget {
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HelpScreen())),
         ),
         const _Heading('About'),
-        const _VersionTile(),
+        _anchor('version', const _VersionTile()),
         const ListTile(
           title: Text('ToDoz'),
           subtitle: Text(
@@ -220,6 +341,9 @@ class SettingsScreen extends StatelessWidget {
             'No analytics or ads. Sync is optional and goes only to a server you run; family sharing arrives in a later release.',
           ),
         ),
+      ]))),
+          if (_searching) Positioned.fill(child: _results(catalog)),
+        ])),
       ]),
     );
   }

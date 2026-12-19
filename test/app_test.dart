@@ -265,9 +265,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('24-hour clock'), findsOneWidget);
       expect(find.text('Week starts on'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Automatic reminder'), 200, scrollable: find.byType(Scrollable).first);
+      // The search box has a scroller of its own, so the settings list is the last one.
+      await tester.scrollUntilVisible(find.text('Automatic reminder'), 200, scrollable: find.byType(Scrollable).last);
       expect(find.text('Automatic reminder'), findsOneWidget);
       expect(find.text('Daily digest'), findsOneWidget);
+      await tester.ensureVisible(find.text('24-hour clock'));
       await tester.tap(find.text('24-hour clock'));
       await settle(tester);
       expect(await tester.runAsync(() => repo.getSetting('use24h')), 'false');
