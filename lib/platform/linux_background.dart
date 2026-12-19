@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'linux_reminders.dart';
 
 /// Linux reminders while ToDoz is closed: the app writes what is coming up to a small file, and a systemd *user*
@@ -108,3 +110,122 @@ if [ -f "\$dir/shown.txt" ]; then
 fi
 exit 0
 ''';
+
+/// Runs a command and says whether it worked.
+typedef CommandRunner = Future<bool> Function(String exe, List<String> args);
+
+Future<bool> _runCommand(String exe, List<String> args) async {
+  try {
+    return (await Process.run(exe, args)).exitCode == 0;
+  } catch (_) {
+    return false;
+  }
+}
+
+bool _systemdPresent() => Directory('/run/systemd/system').existsSync();
+
+/// Puts the pieces on disk and switches the user timer on and off. [dataDir] is ToDoz's own data folder,
+/// [unitDir] is `~/.config/systemd/user`, [appPath] is where this install of ToDoz lives.
+class LinuxBackground {
+  LinuxBackground({
+    required this.dataDir,
+    required this.unitDir,
+    required this.appPath,
+    CommandRunner? run,
+    bool Function()? hasSystemd,
+  })  : _run = run ?? _runCommand,
+        _hasSystemd = hasSystemd ?? _systemdPresent;
+
+  final Directory dataDir;
+  final Directory unitDir;
+  final String appPath;
+  final CommandRunner _run;
+  final bool Function() _hasSystemd;
+
+  File _data(String name) => File('${dataDir.path}/$name');
+  File _unit(String name) => File('${unitDir.path}/$name');
+
+  /// Whether this system can run the timer at all.
+  bool get available => _hasSystemd();
+
+  /// Whether the timer is installed (its unit file is there).
+  bool get installed => _unit(reminderTimerName).existsSync();
+
+  /// Installs (or brings up to date) the script, the units and the running timer. False, and nothing left behind,
+  /// when there is no systemd or it refuses.
+  Future<bool> enable() async {
+    if (!available) return false;
+    final wasInstalled = installed;
+    final script = _data('notify-due.sh');
+    var changed = !wasInstalled;
+    try {
+      dataDir.createSync(recursive: true);
+      unitDir.createSync(recursive: true);
+      changed |= _write(script, notifyDueScript(appPath));
+      changed |= _write(_unit(reminderServiceName), serviceUnit(script.path, dataDir.path));
+      changed |= _write(_unit(reminderTimerName), timerUnit);
+    } on FileSystemException {
+      await _deleteFiles();
+      return false;
+    }
+    if (!changed) return true;
+    final ok = await _run('systemctl', ['--user', 'daemon-reload']) && await _run('systemctl', ['--user', 'enable', '--now', reminderTimerName]);
+    if (!ok && !wasInstalled) await _deleteFiles();
+    return ok;
+  }
+
+  /// Switches the timer off and deletes everything this created.
+  Future<void> disable() async {
+    if (installed) await _run('systemctl', ['--user', 'disable', '--now', reminderTimerName]);
+    await _deleteFiles();
+    if (available) await _run('systemctl', ['--user', 'daemon-reload']);
+  }
+
+  /// Replaces the schedule file the helper reads.
+  Future<void> writeSchedule(Iterable<QueuedNotification> items) async {
+    dataDir.createSync(recursive: true);
+    _write(_data('reminders.tsv'), renderSchedule(items));
+  }
+
+  /// Tells the helper the app is running (it then shows nothing itself).
+  Future<void> beat() async {
+    dataDir.createSync(recursive: true);
+    _data('heartbeat').writeAsStringSync('');
+  }
+
+  /// The reminders the helper has already shown.
+  Future<Set<String>> shownKeys() async {
+    final f = _data('shown.txt');
+    return f.existsSync() ? parseShown(f.readAsStringSync()) : <String>{};
+  }
+
+  /// Writes [text] unless the file already has exactly that. True if it wrote.
+  bool _write(File f, String text) {
+    if (f.existsSync() && f.readAsStringSync() == text) return false;
+    f.writeAsStringSync(text);
+    return true;
+  }
+
+  Future<void> _deleteFiles() async {
+    for (final f in [
+      _data('reminders.tsv'),
+      _data('shown.txt'),
+      _data('shown.tmp'),
+      _data('heartbeat'),
+      _data('notify-due.sh'),
+      _unit(reminderServiceName),
+      _unit(reminderTimerName),
+    ]) {
+      try {
+        if (f.existsSync()) f.deleteSync();
+      } on FileSystemException {
+        // Already gone or not ours to remove.
+      }
+    }
+    try {
+      if (dataDir.existsSync() && dataDir.listSync().isEmpty) dataDir.deleteSync();
+    } on FileSystemException {
+      // Still has other files in it.
+    }
+  }
+}
