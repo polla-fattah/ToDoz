@@ -1,5 +1,5 @@
 /// A remote MCP server (Model Context Protocol over Streamable HTTP) at `/mcp`, so assistants that run in the
-/// cloud (Claude, ChatGPT, Gemini) can add, list and complete the owner's tasks. It uses the same personal API
+/// cloud (Claude, ChatGPT, Gemini) can read and manage the owner's tasks, projects, sections and labels (see mcp_tools.dart for the tools). It uses the same personal API
 /// tokens as the REST API: `Authorization: Bearer tf_...` or, for apps that cannot send a header, the token in
 /// the address (`/mcp/tf_...`). A read-only token can look but not change anything.
 library;
@@ -28,10 +28,14 @@ class McpContext {
 
 const supportedProtocols = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-const _instructions = 'ToDoz is the owner\'s task manager. Use add_task with a Quick Add line (dates like "tomorrow 5pm" or '
-    '"every monday", p1 to p4 for priority, #Project, %label). To find tasks use list_tasks (it searches and filters, and '
-    'can show completed ones); get_task gives everything about one task; update_task changes any field, and projects, '
-    'sections and labels can be given by name. Deleting moves things to the trash (the apps keep them for 30 days), so '
+const _instructions = 'ToDoz is the owner\'s task manager. Start with get_workspace_overview to see every project, section and '
+    'label (and what is overdue or due today) in one call. Use add_task with a Quick Add line (dates like "tomorrow 5pm" or '
+    '"every monday", p1 to p4 for priority, #Project, %label). To find tasks use list_tasks (it searches and filters, can '
+    'show completed ones, and takes lists of task ids, projects and labels); get_task gives everything about one task; '
+    'update_task changes any field, and projects, sections and labels can be given by name. When you have two or more '
+    'things to do, use the bulk_ tools (bulk_create_tasks, bulk_update_tasks, bulk_complete_tasks, bulk_delete_tasks, '
+    'bulk_create_projects, bulk_create_labels) instead of repeating a single-item tool: they take up to 50 items, and '
+    'answer with what worked and what failed. Deleting moves things to the trash (the apps keep them for 30 days), so '
     'ask the owner before deleting anything, and before changing many tasks at once. '
     'The server does not know the owner\'s time zone: when you know their current local date and time, pass it as '
     'local_now (like 2026-10-23T14:30) so "today" and "tomorrow" mean theirs.';

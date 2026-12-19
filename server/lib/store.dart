@@ -296,6 +296,25 @@ class Store {
 
   var _txDepth = 0;
 
+  /// Like [transaction], but the webhook and Google notices for what [body] writes are held until it succeeds, so a step
+  /// that is rolled back never tells anyone. Nested calls join the outer one.
+  T batch<T>(T Function() body) {
+    if (_held != null) return transaction(body);
+    final held = _held = <(String, List<SyncChange>)>[];
+    final T result;
+    try {
+      result = transaction(body);
+    } finally {
+      _held = null;
+    }
+    for (final (userId, applied) in held) {
+      notifyApplied(userId, applied);
+    }
+    return result;
+  }
+
+  List<(String, List<SyncChange>)>? _held;
+
   /// Shared projects: who is in them, and routing changes between members.
   late final Shares shares = Shares(this);
 
@@ -570,6 +589,10 @@ class Store {
   /// Tells the webhook and Google machinery that [applied] was written for [userId]. A failure here never affects the write.
   void notifyApplied(String userId, List<SyncChange> applied) {
     if (applied.isEmpty) return;
+    if (_held != null) {
+      _held!.add((userId, applied));
+      return;
+    }
     try {
       onApplied?.call(userId, applied);
     } catch (_) {}

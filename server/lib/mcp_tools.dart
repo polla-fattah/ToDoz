@@ -3,6 +3,8 @@
 /// through [UserModel], the same code the REST API uses, so what an assistant does shows in the apps at their next sync.
 library;
 
+import 'dart:convert';
+
 import 'package:taskflow_core/date_parser.dart';
 
 import 'model.dart';
@@ -49,6 +51,8 @@ Map<String, Object?> _int(String description) => {'type': 'integer', 'descriptio
 final _projectProp = _str('Project name or id (see list_projects). Leave out for the Inbox. A #Project written in the text takes priority.');
 final _nowProp = _str('The owner\'s current local date and time like 2026-10-23T14:30, if you know it, so "today" and "tomorrow" mean theirs.');
 final _taskIdProp = _str('The id of the task, from list_tasks, get_task or add_task.');
+final _atomicProp = _bool(
+    'true: all or nothing, so if any item fails nothing is saved. false (default): an item that fails is listed under "failed" and the others are saved.');
 
 /// The fields update_task and bulk_update_tasks can change. `null` clears a date, time, repeat, deadline, duration,
 /// section or parent.
@@ -61,13 +65,16 @@ final Map<String, Object?> _changeProps = {
   'recurrence': _nullableStr('A repeat such as "every monday" or "every 2 weeks", or null to stop repeating. The task needs a due date.'),
   'deadline': _nullableStr('A hard deadline as YYYY-MM-DD, or null to clear it.'),
   'duration_minutes': {'type': ['integer', 'null'], 'description': 'How long it takes in minutes (1 to 14400), or null.'},
-  'project_id': _str('Move to this project (name or id; "Inbox" for the Inbox). Subtasks move with the task.'),
+  'project_id': _nullableStr('Move to this project (name or id; "Inbox" or null for the Inbox). Subtasks move with the task.'),
   'section_id': _nullableStr('Put in this section (name or id, looked up in the task\'s project), or null for none.'),
   'parent_id': _nullableStr('Make it a subtask of this task (id), or null to make it a top-level task again.'),
   'labels': {'type': 'array', 'items': {'type': 'string'}, 'description': 'The full list of label names the task should have (replaces the current ones).'},
   'add_labels': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Label names to add, keeping the others.'},
   'remove_labels': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Label names to take off, keeping the others.'},
 };
+
+/// What a task made by bulk_create_tasks can carry besides its Quick Add line (the project is its own field there).
+final Map<String, Object?> _newTaskProps = {..._changeProps}..remove('project_id')..remove('parent_id');
 
 final mcpTools = <McpTool>[
   McpTool(
@@ -97,12 +104,29 @@ final mcpTools = <McpTool>[
     required: ['text'],
   ),
   McpTool(
+    'get_workspace_overview',
+    'Overview of everything',
+    'Start here: all projects (with how many open tasks each has), all sections and all labels, plus the counts of open, '
+        'overdue, due-today and Inbox tasks, in ONE call. Add include_tasks to also get those task lists (at most 50 each).',
+    {
+      'include_tasks': {
+        'type': 'array',
+        'items': {'type': 'string', 'enum': ['overdue', 'today', 'inbox']},
+        'description': 'Which task lists to include: "overdue", "today" and/or "inbox" (open tasks in the Inbox). Leave out for counts only.',
+      },
+      'include_archived': _bool('Also list archived projects.'),
+      'local_now': _nowProp,
+    },
+  ),
+  McpTool(
     'list_tasks',
     'Find tasks',
     'List or search tasks. By default only open tasks, soonest due first (tasks without a date last). Combine any filters: '
         'status ("open", "completed" or "all", to check what is already done), query (words in the title or notes), when '
         '(overdue, today, tomorrow, next_7_days, no_due_date), due_date, due_after and due_before (both inclusive), '
-        'priority, project_id, section_id, parent_id (the subtasks of a task), label, has_recurrence. '
+        'priority, project_id, section_id, parent_id (the subtasks of a task), label, has_recurrence. To look across '
+        'several things in ONE call use task_ids (fetch exactly these tasks), project_ids (any of these projects) and '
+        'labels (any of these labels, or all of them with match_all). '
         'Each task carries project_name, section_name, label names and created_at, updated_at, completed_at. '
         'Up to 100 come back at a time; use offset for the next page.',
     {
@@ -117,6 +141,10 @@ final mcpTools = <McpTool>[
       'section_id': _str('Only tasks in this section (a name or an id; a name is looked up in project_id if given).'),
       'parent_id': _str('Only the subtasks of this task (its id).'),
       'label': _str('Only tasks with this label (without the % or @).'),
+      'task_ids': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Fetch exactly these tasks (at most $maxListedTasks). Status then defaults to "all"; ids that do not exist come back under "missing".'},
+      'project_ids': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Only tasks in any of these projects (names or ids). Can be combined with project_id.'},
+      'labels': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Label names (without % or @). Tasks with any of them, or with all of them when match_all is true. Can be combined with label.'},
+      'match_all': _bool('With labels: only tasks that have every one of them.'),
       'has_recurrence': _bool('true for repeating tasks only, false for tasks that do not repeat.'),
       'limit': _int('How many to return, 1 to $maxListedTasks (default $maxListedTasks).'),
       'offset': _int('How many to skip, for the next page.'),
@@ -175,16 +203,69 @@ final mcpTools = <McpTool>[
     destructive: true,
   ),
   McpTool(
+    'bulk_create_tasks',
+    'Add several tasks',
+    'Add up to $maxBulkTasks tasks in one call; prefer this to calling add_task repeatedly. Each item is a Quick Add line '
+        '("Buy milk tomorrow 5pm p2 #Home %errands") and may also carry any field update_task takes (description, labels, '
+        'priority, due_date, section_id...). Results: "created" (the new tasks) and "failed" (items that could not be added).',
+    {
+      'tasks': {
+        'type': 'array',
+        'description': 'The tasks to add, at most $maxBulkTasks. A plain Quick Add string is also accepted in place of an object.',
+        'items': {
+          'type': 'object',
+          'properties': {
+            'text': _str('The Quick Add line.'),
+            'project': _projectProp,
+            ..._newTaskProps,
+          },
+          'required': ['text'],
+        },
+      },
+      'project': _str('Project for every item that does not name its own (name or id). Leave out for the Inbox.'),
+      'atomic': _atomicProp,
+      'local_now': _nowProp,
+    },
+    required: ['tasks'],
+    writes: true,
+  ),
+  McpTool(
     'bulk_update_tasks',
     'Change several tasks',
-    'Apply the same change to up to $maxBulkTasks tasks in one call (for example move them, set a priority, add a label '
-        'or push the date). "changes" takes the same fields as update_task. If any id does not exist nothing is changed; '
-        'a task that cannot take the change is listed under "failed" and the others are still updated.',
+    'Change up to $maxBulkTasks tasks in one call; prefer this to calling update_task repeatedly. Either give task_ids '
+        'with one "changes" object applied to all of them (move them, set a priority, add or remove a label, push the date), '
+        'or give "items" to change each task differently. Changes take the same fields as update_task, including '
+        'project_id (null moves to the Inbox) and labels / add_labels / remove_labels. If any id does not exist nothing is '
+        'changed; a task that cannot take the change is listed under "failed" and the others are still updated '
+        '(unless atomic is true).',
+    {
+      'task_ids': {'type': 'array', 'items': {'type': 'string'}, 'description': 'The task ids, at most $maxBulkTasks. Use with changes.'},
+      'changes': {'type': 'object', 'properties': _changeProps, 'description': 'The fields to change on every task in task_ids, as in update_task.'},
+      'items': {
+        'type': 'array',
+        'description': 'Instead of task_ids and changes: one change per task, at most $maxBulkTasks.',
+        'items': {
+          'type': 'object',
+          'properties': {'task_id': _taskIdProp, 'changes': {'type': 'object', 'properties': _changeProps}},
+          'required': ['task_id', 'changes'],
+        },
+      },
+      'atomic': _atomicProp,
+    },
+    writes: true,
+  ),
+  McpTool(
+    'bulk_complete_tasks',
+    'Complete or reopen several tasks',
+    'Mark up to $maxBulkTasks tasks done in one call, or open again with completed: false; prefer this to calling '
+        'complete_task repeatedly. Repeating tasks move on to their next date. If any id does not exist nothing is changed.',
     {
       'task_ids': {'type': 'array', 'items': {'type': 'string'}, 'description': 'The task ids, at most $maxBulkTasks.'},
-      'changes': {'type': 'object', 'properties': _changeProps, 'description': 'The fields to change, as in update_task.'},
+      'completed': _bool('true (default) completes the tasks; false reopens them.'),
+      'with_subtasks': _bool('When completing, also complete their subtasks.'),
+      'atomic': _atomicProp,
     },
-    required: ['task_ids', 'changes'],
+    required: ['task_ids'],
     writes: true,
   ),
   McpTool(
@@ -214,6 +295,31 @@ final mcpTools = <McpTool>[
       'is_favorite': _bool('Show it among the favourites.'),
     },
     required: ['name'],
+    writes: true,
+  ),
+  McpTool(
+    'bulk_create_projects',
+    'Create several projects',
+    'Make up to $maxBulkTasks projects in one call; prefer this to calling create_project repeatedly. They are made in '
+        'order, so a later item can name an earlier one as its parent.',
+    {
+      'projects': {
+        'type': 'array',
+        'description': 'The projects, at most $maxBulkTasks. A plain name string is also accepted in place of an object.',
+        'items': {
+          'type': 'object',
+          'properties': {
+            'name': _str('The project name.'),
+            'parent_id': _str('Put it inside this project (name or id).'),
+            'color': {'type': ['string', 'integer'], 'description': 'A colour like "#57927C".'},
+            'is_favorite': _bool('Show it among the favourites.'),
+          },
+          'required': ['name'],
+        },
+      },
+      'atomic': _atomicProp,
+    },
+    required: ['projects'],
     writes: true,
   ),
   McpTool(
@@ -291,6 +397,29 @@ final mcpTools = <McpTool>[
       'color': {'type': ['string', 'integer'], 'description': 'A colour like "#8D75B4".'},
     },
     required: ['name'],
+    writes: true,
+  ),
+  McpTool(
+    'bulk_create_labels',
+    'Create several labels',
+    'Make up to $maxBulkTasks labels in one call; prefer this to calling create_label repeatedly. A label that already '
+        'exists is returned instead of a duplicate.',
+    {
+      'labels': {
+        'type': 'array',
+        'description': 'The labels, at most $maxBulkTasks. A plain name string is also accepted in place of an object.',
+        'items': {
+          'type': 'object',
+          'properties': {
+            'name': _str('The label name (without the % or @).'),
+            'color': {'type': ['string', 'integer'], 'description': 'A colour like "#8D75B4".'},
+          },
+          'required': ['name'],
+        },
+      },
+      'atomic': _atomicProp,
+    },
+    required: ['labels'],
     writes: true,
   ),
   McpTool(
@@ -511,6 +640,8 @@ Object? callMcpTool(UserModel m, String name, Map<String, Object?> args) {
         final text = _text(args, 'text', required: true)!;
         final project = _project(m, _text(args, 'project'));
         return Map<String, Object?>.of(m.quickAddPreview(text, projectId: project ?? inboxId, today: _localNow(args)))..remove('tokens');
+      case 'get_workspace_overview':
+        return _overview(m, args);
       case 'list_tasks':
         return _listTasks(m, args);
       case 'get_task':
@@ -530,8 +661,12 @@ Object? callMcpTool(UserModel m, String name, Map<String, Object?> args) {
         return {'reopened': _taskOut(m, id)};
       case 'delete_task':
         return _deleteTask(m, _text(args, 'task_id', required: true, max: 100)!, withSubtasks: _flag(args, 'with_subtasks') ?? true);
+      case 'bulk_create_tasks':
+        return _bulkCreateTasks(m, args);
       case 'bulk_update_tasks':
         return _bulkUpdate(m, args);
+      case 'bulk_complete_tasks':
+        return _bulkComplete(m, args);
       case 'bulk_delete_tasks':
         return _bulkDelete(m, args);
       case 'list_projects':
@@ -539,27 +674,13 @@ Object? callMcpTool(UserModel m, String name, Map<String, Object?> args) {
         return {
           'projects': [
             for (final p in m.projects())
-              if (withArchived || p['is_archived'] != true)
-                {
-                  'id': p['id'],
-                  'name': p['name'],
-                  if (p['is_inbox'] == true) 'is_inbox': true,
-                  if (p['parent_id'] != null) 'parent_id': p['parent_id'],
-                  'color': p['color'],
-                  'is_favorite': p['is_favorite'],
-                  if (p['is_archived'] == true) 'is_archived': true,
-                },
+              if (withArchived || p['is_archived'] != true) _projectOut(p),
           ],
         };
       case 'create_project':
-        final parent = _project(m, _text(args, 'parent_id'));
-        final created = m.createProject({
-          'name': args['name'],
-          'parent_id': ?parent,
-          if (_color(args) != null) 'color': _color(args),
-          if (_flag(args, 'is_favorite') != null) 'is_favorite': _flag(args, 'is_favorite'),
-        });
-        return {'created': created};
+        return {'created': _createProject(m, args)};
+      case 'bulk_create_projects':
+        return _bulkCreateProjects(m, args);
       case 'update_project':
         final id = _project(m, _text(args, 'project_id', required: true))!;
         final body = <String, Object?>{
@@ -612,10 +733,9 @@ Object? callMcpTool(UserModel m, String name, Map<String, Object?> args) {
       case 'list_labels':
         return {'labels': m.labels()};
       case 'create_label':
-        var label = m.createLabel({'name': args['name']});
-        final color = _color(args);
-        if (color != null) label = m.updateLabel(label['id'] as String, {'color': color});
-        return {'created': label};
+        return {'created': _createLabel(m, args)};
+      case 'bulk_create_labels':
+        return _bulkCreateLabels(m, args);
       case 'update_label':
         final id = _label(m, _text(args, 'label_id', required: true)!);
         final body = <String, Object?>{
@@ -643,10 +763,86 @@ String _sectionRef(UserModel m, Map<String, Object?> args) {
   return _section(m, _text(args, 'section_id', required: true)!, projectId: project);
 }
 
+List<String> _stringList(Object? v, String name, {int max = maxBulkTasks}) {
+  if (v is! List || v.any((e) => e is! String)) throw McpToolFailure('$name must be a list of text values');
+  if (v.length > max) throw McpToolFailure('$name can hold at most $max items per call; split it into smaller calls');
+  return v.cast<String>();
+}
+
+List<String> _optionalList(Map<String, Object?> args, String name) => args[name] == null ? const [] : _stringList(args[name], name, max: 100);
+
+/// Open tasks by due date and time (no date last), then priority; tasks that tie keep the order they came in.
+List<Map<String, Object?>> _soonestFirst(List<Map<String, Object?>> tasks) {
+  final order = {for (var i = 0; i < tasks.length; i++) tasks[i]['id'] as String: i};
+  int byDue(Map<String, Object?> a, Map<String, Object?> b) {
+    final da = a['due'] as Map<String, Object?>?, db = b['due'] as Map<String, Object?>?;
+    var c = ((da?['date'] as String?) ?? '9999-99-99').compareTo((db?['date'] as String?) ?? '9999-99-99');
+    if (c == 0) c = ((da?['time'] as String?) ?? '').compareTo((db?['time'] as String?) ?? '');
+    if (c == 0) c = (a['priority'] as int).compareTo(b['priority'] as int);
+    return c != 0 ? c : order[a['id']]!.compareTo(order[b['id']]!);
+  }
+
+  return [...tasks]..sort(byDue);
+}
+
+Map<String, Object?> _projectOut(Map<String, Object?> p) => {
+      'id': p['id'],
+      'name': p['name'],
+      if (p['is_inbox'] == true) 'is_inbox': true,
+      if (p['parent_id'] != null) 'parent_id': p['parent_id'],
+      'color': p['color'],
+      'is_favorite': p['is_favorite'],
+      if (p['is_archived'] == true) 'is_archived': true,
+    };
+
+// --- the workspace at a glance -----------------------------------------------------------------------------------------
+
+const _overviewLists = ['overdue', 'today', 'inbox'];
+const _overviewListMax = 50;
+
+Object? _overview(UserModel m, Map<String, Object?> args) {
+  final include = args['include_tasks'] == null ? const <String>[] : _stringList(args['include_tasks'], 'include_tasks', max: 10);
+  for (final w in include) {
+    if (!_overviewLists.contains(w)) throw McpToolFailure('include_tasks can hold ${_overviewLists.join(', ')}');
+  }
+  final withArchived = _flag(args, 'include_archived') == true;
+  final today = _todayIso(m, args);
+  final open = m.tasks();
+  final perProject = <String, int>{};
+  final lists = {for (final w in _overviewLists) w: <Map<String, Object?>>[]};
+  for (final t in open) {
+    perProject.update(t['project_id'] as String, (n) => n + 1, ifAbsent: () => 1);
+    final date = (t['due'] as Map<String, Object?>?)?['date'] as String?;
+    if (date != null && date.compareTo(today) < 0) lists['overdue']!.add(t);
+    if (date == today) lists['today']!.add(t);
+    if (t['project_id'] == inboxId) lists['inbox']!.add(t);
+  }
+  final names = _Names(m);
+  final projects = [for (final p in m.projects()) if (withArchived || p['is_archived'] != true) p];
+  final shownProjects = {for (final p in projects) p['id']};
+  return {
+    'today': today,
+    'counts': {'open': open.length, for (final w in _overviewLists) w: lists[w]!.length},
+    'projects': [for (final p in projects) {..._projectOut(p), 'open_tasks': perProject[p['id']] ?? 0}],
+    'sections': [
+      for (final s in m.sections())
+        if (s['is_archived'] != true && shownProjects.contains(s['project_id'])) {...s, 'project_name': names.projects[s['project_id']]},
+    ],
+    'labels': m.labels(),
+    if (include.isNotEmpty)
+      'tasks': {
+        for (final w in include.toSet())
+          w: [for (final t in _soonestFirst(lists[w]!).take(_overviewListMax)) _summary(names, t)],
+      },
+    if (include.any((w) => lists[w]!.length > _overviewListMax)) 'note': 'Task lists show the first $_overviewListMax; use list_tasks with when / project_id to see the rest.',
+  };
+}
+
 // --- finding tasks -----------------------------------------------------------------------------------------------------
 
 Object? _listTasks(UserModel m, Map<String, Object?> args) {
-  final status = _text(args, 'status', max: 20) ?? 'open';
+  final taskIds = args['task_ids'] == null ? null : _stringList(args['task_ids'], 'task_ids', max: maxListedTasks);
+  final status = _text(args, 'status', max: 20) ?? (taskIds == null ? 'open' : 'all');
   if (!const ['open', 'completed', 'all'].contains(status)) throw McpToolFailure('status must be open, completed or all');
   final when = _text(args, 'when', max: 20);
   if (when != null && !const ['overdue', 'today', 'tomorrow', 'next_7_days', 'no_due_date'].contains(when)) {
@@ -662,6 +858,16 @@ Object? _listTasks(UserModel m, Map<String, Object?> args) {
   final words = [for (final w in (_text(args, 'query', max: 200) ?? '').toLowerCase().split(RegExp(r'\s+'))) if (w.isNotEmpty) w];
 
   final projectId = _project(m, _text(args, 'project_id'));
+  final projectSet = <String>{
+    ?projectId,
+    for (final ref in _optionalList(args, 'project_ids')) _project(m, ref.trim())!,
+  };
+  String bare(String s) => s.trim().replaceFirst(RegExp(r'^[%@]'), '').toLowerCase();
+  final wantedLabels = {
+    for (final l in [?_text(args, 'label', max: 100), ..._optionalList(args, 'labels')]) bare(l),
+  };
+  final matchAll = _flag(args, 'match_all') == true;
+  final idSet = taskIds?.toSet();
   final sectionRef = _text(args, 'section_id');
   final sectionId = sectionRef == null ? null : _section(m, sectionRef, projectId: projectId);
   final parentId = _text(args, 'parent_id', max: 100);
@@ -672,9 +878,15 @@ Object? _listTasks(UserModel m, Map<String, Object?> args) {
   final inAWeek = _plusDays(today, 7);
 
   final found = <Map<String, Object?>>[];
-  for (final t in m.tasks(projectId: projectId, sectionId: sectionId, parentId: parentId, label: _text(args, 'label', max: 100), includeCompleted: status != 'open', dueDate: dueDate)) {
+  for (final t in m.tasks(sectionId: sectionId, parentId: parentId, includeCompleted: status != 'open', dueDate: dueDate)) {
     final done = t['is_completed'] == true;
     if (status == 'completed' && !done) continue;
+    if (idSet != null && !idSet.contains(t['id'])) continue;
+    if (projectSet.isNotEmpty && !projectSet.contains(t['project_id'])) continue;
+    if (wantedLabels.isNotEmpty) {
+      final have = {for (final l in (t['labels'] as List).cast<String>()) l.toLowerCase()};
+      if (matchAll ? !wantedLabels.every(have.contains) : !wantedLabels.any(have.contains)) continue;
+    }
     final due = t['due'] as Map<String, Object?>?;
     final date = due?['date'] as String?;
     if (priority != null && t['priority'] != priority) continue;
@@ -700,23 +912,15 @@ Object? _listTasks(UserModel m, Map<String, Object?> args) {
     found.add(t);
   }
 
-  // Open tasks soonest first (no date last), then the finished ones, newest first. The sort is stable.
-  final order = {for (var i = 0; i < found.length; i++) found[i]['id'] as String: i};
-  int byDue(Map<String, Object?> a, Map<String, Object?> b) {
-    final da = a['due'] as Map<String, Object?>?, db = b['due'] as Map<String, Object?>?;
-    var c = ((da?['date'] as String?) ?? '9999-99-99').compareTo((db?['date'] as String?) ?? '9999-99-99');
-    if (c == 0) c = ((da?['time'] as String?) ?? '').compareTo((db?['time'] as String?) ?? '');
-    if (c == 0) c = (a['priority'] as int).compareTo(b['priority'] as int);
-    return c != 0 ? c : order[a['id']]!.compareTo(order[b['id']]!);
-  }
-
-  final open = [for (final t in found) if (t['is_completed'] != true) t]..sort(byDue);
+  // Open tasks soonest first (no date last), then the finished ones, newest first.
+  final open = _soonestFirst([for (final t in found) if (t['is_completed'] != true) t]);
   final finished = [for (final t in found) if (t['is_completed'] == true) t]..sort((a, b) => (b['completed_at'] as String).compareTo(a['completed_at'] as String));
   final all = [...open, ...finished];
   final page = all.skip(offset).take(limit).toList();
   final names = _Names(m);
   return {
     'count': all.length,
+    if (idSet != null && idSet.any((id) => !m.taskExists(id))) 'missing': [for (final id in idSet) if (!m.taskExists(id)) id],
     if (offset > 0) 'offset': offset,
     if (offset + page.length < all.length)
       'note': 'Showing ${offset + 1} to ${offset + page.length} of ${all.length}. Ask again with offset: ${offset + page.length} for the next ones, or narrow the search.',
@@ -755,8 +959,8 @@ Map<String, Object?> _changesFor(UserModel m, String taskId, Map<String, Object?
 
   String? newProject;
   if (args.containsKey('project_id')) {
-    if (args['project_id'] == null) throw McpToolFailure('project_id cannot be empty: use "Inbox" for the Inbox');
-    newProject = _project(m, _asText(args['project_id'], 'project_id', max: 200).trim());
+    // null means the Inbox, the same as the name "Inbox".
+    newProject = args['project_id'] == null ? inboxId : _project(m, _asText(args['project_id'], 'project_id', max: 200).trim());
     body['project_id'] = newProject;
   }
   for (final k in given) {
@@ -821,26 +1025,158 @@ void _mustExist(UserModel m, List<String> ids) {
   if (missing.isNotEmpty) throw McpToolFailure('These tasks do not exist: ${missing.join(', ')}. Nothing was changed.');
 }
 
-Object? _bulkUpdate(UserModel m, Map<String, Object?> args) {
-  final ids = _taskIds(m, args);
-  final changes = args['changes'];
-  if (changes is! Map || changes.isEmpty) throw McpToolFailure('changes must say what to change, like {"priority": 1}');
-  final change = changes.cast<String, Object?>();
-  _mustExist(m, ids);
-  final updated = <Map<String, Object?>>[];
+/// Runs [work] in one all-or-nothing step: if it throws, whatever it wrote is undone (and the webhooks it would have
+/// fired are dropped) and the model re-reads the store.
+T _atomic<T>(UserModel m, T Function() work) {
+  try {
+    return m.store.batch(work);
+  } catch (_) {
+    m.reload();
+    rethrow;
+  }
+}
+
+/// Does [work] for each of [count] items and answers `{doneKey: [...], failed: [...]}`. [who] names item i for a
+/// message. With [atomic] the first failure undoes everything and is raised; otherwise each item stands alone (a failed
+/// item leaves no half-written change) and failures are listed so the assistant knows what worked.
+Map<String, Object?> _runBatch(
+  UserModel m,
+  String doneKey,
+  int count,
+  bool atomic,
+  Map<String, Object?> Function(int i) work,
+  Map<String, Object?> Function(int i) who,
+) {
+  final done = <Map<String, Object?>>[];
   final failed = <Map<String, Object?>>[];
-  for (final id in ids) {
-    try {
-      m.updateTask(id, _changesFor(m, id, change));
-      updated.add(_taskOut(m, id));
-    } on McpToolFailure catch (e) {
-      failed.add({'task_id': id, 'error': e.message});
-    } on ModelError catch (e) {
-      failed.add({'task_id': id, 'error': e.message});
+  String? reason(Object e) => e is McpToolFailure ? e.message : (e is ModelError ? e.message : null);
+
+  if (atomic) {
+    _atomic(m, () {
+      for (var i = 0; i < count; i++) {
+        try {
+          done.add(work(i));
+        } catch (e) {
+          final why = reason(e);
+          if (why == null) rethrow;
+          throw McpToolFailure('${jsonEncode(who(i))} failed: $why Nothing was saved.');
+        }
+      }
+    });
+  } else {
+    for (var i = 0; i < count; i++) {
+      try {
+        done.add(_atomic(m, () => work(i)));
+      } catch (e) {
+        final why = reason(e);
+        if (why == null) rethrow;
+        failed.add({...who(i), 'error': why});
+      }
     }
   }
-  if (updated.isEmpty) throw McpToolFailure('No task was changed. ${failed.first['error']}');
-  return {'updated': updated, 'failed': failed};
+  if (done.isEmpty && failed.isNotEmpty) throw McpToolFailure('Nothing was saved. ${failed.first['error']}');
+  return {doneKey: done, 'failed': failed};
+}
+
+List<Map<String, Object?>> _items(Object? raw, String name, String plainKey) {
+  if (raw is! List || raw.isEmpty) throw McpToolFailure('$name must list at least one item');
+  if (raw.length > maxBulkTasks) throw McpToolFailure('$name can hold at most $maxBulkTasks items per call; split it into smaller calls');
+  return [
+    for (final e in raw)
+      if (e is String)
+        {plainKey: e}
+      else if (e is Map)
+        e.cast<String, Object?>()
+      else
+        throw McpToolFailure('Each item in $name must be an object (or a plain text)'),
+  ];
+}
+
+Object? _bulkCreateTasks(UserModel m, Map<String, Object?> args) {
+  final items = _items(args['tasks'], 'tasks', 'text');
+  final fallbackProject = _text(args, 'project');
+  final today = _localNow(args);
+  return _runBatch(m, 'created', items.length, _flag(args, 'atomic') == true, (i) {
+    final item = items[i];
+    final project = _project(m, _text(item, 'project') ?? fallbackProject);
+    final task = m.taskFromText(_text(item, 'text', required: true)!, projectId: project ?? inboxId, today: today);
+    final id = task['id'] as String;
+    final extra = {for (final k in _changeFields) if (k != 'project_id' && k != 'parent_id' && item.containsKey(k)) k: item[k]};
+    if (extra.isEmpty) return _summary(_Names(m), task);
+    m.updateTask(id, _changesFor(m, id, extra));
+    return _taskOut(m, id);
+  }, (i) => {'item': i + 1, 'text': items[i]['text']});
+}
+
+Object? _bulkUpdate(UserModel m, Map<String, Object?> args) {
+  final jobs = <({String id, Map<String, Object?> change})>[];
+  if (args['items'] != null) {
+    if (args.containsKey('task_ids') || args.containsKey('changes')) throw McpToolFailure('Give either items, or task_ids with changes, not both');
+    final raw = args['items'];
+    if (raw is! List || raw.isEmpty) throw McpToolFailure('items must list at least one {task_id, changes}');
+    if (raw.length > maxBulkTasks) throw McpToolFailure('items can hold at most $maxBulkTasks tasks per call; split it into smaller calls');
+    for (final e in raw) {
+      if (e is! Map || e['task_id'] is! String || e['changes'] is! Map || (e['changes'] as Map).isEmpty) {
+        throw McpToolFailure('Each item needs a task_id and the changes for it, like {"task_id": "...", "changes": {"priority": 1}}');
+      }
+      jobs.add((id: e['task_id'] as String, change: (e['changes'] as Map).cast<String, Object?>()));
+    }
+  } else {
+    final ids = _taskIds(m, args);
+    final changes = args['changes'];
+    if (changes is! Map || changes.isEmpty) throw McpToolFailure('changes must say what to change, like {"priority": 1}');
+    for (final id in ids) {
+      jobs.add((id: id, change: changes.cast<String, Object?>()));
+    }
+  }
+  _mustExist(m, [for (final j in jobs) j.id]);
+  return _runBatch(m, 'updated', jobs.length, _flag(args, 'atomic') == true, (i) {
+    final job = jobs[i];
+    m.updateTask(job.id, _changesFor(m, job.id, job.change));
+    return _taskOut(m, job.id);
+  }, (i) => {'task_id': jobs[i].id});
+}
+
+Object? _bulkComplete(UserModel m, Map<String, Object?> args) {
+  final ids = _taskIds(m, args);
+  _mustExist(m, ids);
+  final completing = _flag(args, 'completed') ?? true;
+  final withSubtasks = _flag(args, 'with_subtasks') == true;
+  return _runBatch(m, completing ? 'completed' : 'reopened', ids.length, _flag(args, 'atomic') == true, (i) {
+    if (completing) {
+      m.closeTask(ids[i], withSubtasks: withSubtasks);
+    } else {
+      m.reopenTask(ids[i]);
+    }
+    return _taskOut(m, ids[i]);
+  }, (i) => {'task_id': ids[i]});
+}
+
+Map<String, Object?> _createProject(UserModel m, Map<String, Object?> args) {
+  final parent = _project(m, _text(args, 'parent_id'));
+  return m.createProject({
+    'name': args['name'],
+    'parent_id': ?parent,
+    if (_color(args) != null) 'color': _color(args),
+    if (_flag(args, 'is_favorite') != null) 'is_favorite': _flag(args, 'is_favorite'),
+  });
+}
+
+Map<String, Object?> _createLabel(UserModel m, Map<String, Object?> args) {
+  var label = m.createLabel({'name': args['name']});
+  final color = _color(args);
+  if (color != null) label = m.updateLabel(label['id'] as String, {'color': color});
+  return label;
+}
+
+Object? _bulkCreateProjects(UserModel m, Map<String, Object?> args) {
+  final items = _items(args['projects'], 'projects', 'name');
+  return _runBatch(m, 'created', items.length, _flag(args, 'atomic') == true, (i) => _createProject(m, items[i]), (i) => {'item': i + 1, 'name': items[i]['name']});
+}
+
+Object? _bulkCreateLabels(UserModel m, Map<String, Object?> args) {
+  final items = _items(args['labels'], 'labels', 'name');
+  return _runBatch(m, 'created', items.length, _flag(args, 'atomic') == true, (i) => _createLabel(m, items[i]), (i) => {'item': i + 1, 'name': items[i]['name']});
 }
 
 Object? _bulkDelete(UserModel m, Map<String, Object?> args) {

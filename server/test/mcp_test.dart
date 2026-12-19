@@ -54,11 +54,12 @@ void main() {
 
   Object? payload(Map<String, dynamic> result) => jsonDecode((result['content'] as List).single['text'] as String);
 
-  const readTools = ['parse_preview', 'list_projects', 'list_tasks', 'get_task', 'list_sections', 'list_labels'];
+  const readTools = ['parse_preview', 'list_projects', 'list_tasks', 'get_task', 'list_sections', 'list_labels', 'get_workspace_overview'];
   const writeTools = [
     'add_task', 'complete_task', 'reopen_task', 'update_task', 'delete_task', 'bulk_update_tasks', 'bulk_delete_tasks', //
     'create_project', 'update_project', 'delete_project', 'create_section', 'update_section', 'delete_section',
-    'create_label', 'update_label', 'delete_label',
+    'create_label', 'update_label', 'delete_label', //
+    'bulk_create_tasks', 'bulk_complete_tasks', 'bulk_create_projects', 'bulk_create_labels',
   ];
 
   /// A tool call that must work; returns what it answered.
@@ -678,6 +679,217 @@ void main() {
       expect((await listed(t)).single['labels'], isEmpty);
       expect(((await run(t, 'list_labels'))['labels'] as List).map((e) => (e as Map)['name']), ['Work']);
       expect(await refused(t, 'delete_label', {'label_id': 'House'}), contains('No label called'));
+    });
+  });
+
+  group('looking across several things, and bulk writes', () {
+    late String t;
+    setUp(() => t = tokenFor(alice));
+
+    test('get_workspace_overview gives projects with counts, sections, labels and the counts of what needs attention', () async {
+      final home = await rest(t, '/api/v1/projects', {'name': 'Home'});
+      await run(t, 'create_section', {'project_id': home, 'name': 'Kitchen'});
+      await run(t, 'create_label', {'name': 'errands'});
+      await addTask(t, 'Old thing 2026-10-10');
+      await addTask(t, 'Pay rent 2026-10-19 #Home');
+      await addTask(t, 'Someday');
+      final done = await addTask(t, 'Done already');
+      await run(t, 'complete_task', {'task_id': done['id']});
+
+      final o = await run(t, 'get_workspace_overview', {'local_now': '2026-10-19T09:00'});
+      expect(o['today'], '2026-10-19');
+      expect(o['counts'], {'open': 3, 'overdue': 1, 'today': 1, 'inbox': 2});
+      final byName = <Object?, Map>{for (final p in o['projects'] as List) (p as Map)['name']: p};
+      expect(byName['Inbox']!['open_tasks'], 2);
+      expect(byName['Home']!['open_tasks'], 1);
+      expect(((o['sections'] as List).single as Map)['project_name'], 'Home');
+      expect(((o['labels'] as List).single as Map)['name'], 'errands');
+      expect(o.containsKey('tasks'), isFalse);
+
+      final withTasks = await run(t, 'get_workspace_overview', {'local_now': '2026-10-19T09:00', 'include_tasks': ['overdue', 'today']});
+      final lists = withTasks['tasks'] as Map;
+      expect([for (final x in lists['overdue'] as List) (x as Map)['title']], ['Old thing']);
+      expect([for (final x in lists['today'] as List) (x as Map)['title']], ['Pay rent']);
+      expect(lists.containsKey('inbox'), isFalse);
+      expect(await refused(t, 'get_workspace_overview', {'include_tasks': ['everything']}), contains('include_tasks'));
+    });
+
+    test('list_tasks takes lists of task ids, projects and labels, and says which ids are missing', () async {
+      final home = await rest(t, '/api/v1/projects', {'name': 'Home'});
+      final work = await rest(t, '/api/v1/projects', {'name': 'Work'});
+      final a = await addTask(t, 'A #Home %x %y');
+      final b = await addTask(t, 'B #Work %x');
+      await addTask(t, 'C %y');
+      final done = await addTask(t, 'D #Home');
+      await run(t, 'complete_task', {'task_id': done['id']});
+
+      expect(await titles(t, {'project_ids': [home, 'Work']}), unorderedEquals(['A', 'B']));
+      expect(await titles(t, {'labels': ['x', '%y']}), unorderedEquals(['A', 'B', 'C']));
+      expect(await titles(t, {'labels': ['x', 'y'], 'match_all': true}), ['A']);
+      expect(await titles(t, {'project_id': 'Home', 'label': 'x'}), ['A']);
+      expect(await titles(t, {'project_ids': [work], 'labels': ['y']}), isEmpty);
+
+      final r = await run(t, 'list_tasks', {'task_ids': [a['id'], b['id'], done['id'], 'ghost']});
+      expect([for (final x in r['tasks'] as List) (x as Map)['title']], unorderedEquals(['A', 'B', 'D']));
+      expect(r['missing'], ['ghost']);
+      expect(await refused(t, 'list_tasks', {'task_ids': 'A'}), contains('task_ids'));
+      expect(await refused(t, 'list_tasks', {'project_ids': ['Nowhere']}), contains('No project called'));
+    });
+
+    test('bulk_create_tasks adds several: Quick Add lines, extra fields, a default project, and reports the ones that fail', () async {
+      await rest(t, '/api/v1/projects', {'name': 'Home'});
+      final r = await run(t, 'bulk_create_tasks', {
+        'local_now': '2026-10-19T09:00',
+        'project': 'Home',
+        'tasks': [
+          'Buy milk tomorrow 5pm p2',
+          {'text': 'Fix tap', 'description': 'ask Sam', 'labels': ['urgent'], 'priority': 1},
+          {'text': 'Plan trip', 'project': 'Inbox'},
+          {'text': 'Broken', 'project': 'Nowhere'},
+        ],
+      });
+      final created = r['created'] as List;
+      expect(created.length, 3);
+      expect(created[0]['project_name'], 'Home');
+      expect(created[0]['priority'], 2);
+      expect(created[0]['due'], containsPair('date', '2026-10-20'));
+      expect(created[1]['description'], 'ask Sam');
+      expect(created[1]['labels'], ['urgent']);
+      expect(created[1]['priority'], 1);
+      expect(created[2]['project_name'], 'Inbox');
+      final failed = r['failed'] as List;
+      expect(failed.single['item'], 4);
+      expect(failed.single['error'], contains('No project called "Nowhere"'));
+      expect((await titles(t)).length, 3);
+    });
+
+    test('a task whose extra fields are wrong is not left half-made', () async {
+      final r = await run(t, 'bulk_create_tasks', {'tasks': ['Fine', {'text': 'Bad date', 'due_date': '10/22'}]});
+      expect((r['created'] as List).length, 1);
+      expect(((r['failed'] as List).single as Map)['error'], contains('due_date'));
+      expect(await titles(t), ['Fine']);
+    });
+
+    test('atomic: one bad item and nothing is saved, not even the ones before it', () async {
+      final msg = await refused(t, 'bulk_create_tasks', {'atomic': true, 'tasks': ['First', 'Second', {'text': 'Third', 'project': 'Nowhere'}]});
+      expect(msg, contains('Nothing was saved'));
+      expect(msg, contains('Nowhere'));
+      expect(await titles(t), isEmpty);
+      final ok = await run(t, 'bulk_create_tasks', {'atomic': true, 'tasks': ['First', 'Second']});
+      expect((ok['created'] as List).length, 2);
+    });
+
+    test('atomic updates roll back every change, and the model sees the old values afterwards', () async {
+      final ids = [for (final n in ['One', 'Two']) (await addTask(t, n))['id'] as String];
+      final msg = await refused(t, 'bulk_update_tasks', {
+        'atomic': true,
+        'items': [
+          {'task_id': ids[0], 'changes': {'priority': 1}},
+          {'task_id': ids[1], 'changes': {'priority': 9}},
+        ],
+      });
+      expect(msg, contains('Nothing was saved'));
+      expect((await listed(t)).every((x) => x['priority'] == 4), isTrue);
+    });
+
+    test('a rolled-back change tells no webhook or calendar, a kept one does', () async {
+      final told = <int>[];
+      store.onApplied = (user, applied) => told.add(applied.length);
+      await refused(t, 'bulk_create_tasks', {'atomic': true, 'tasks': ['First', {'text': 'Bad', 'project': 'Nowhere'}]});
+      expect(told, isEmpty);
+      await run(t, 'bulk_create_tasks', {'atomic': true, 'tasks': ['First', 'Second']});
+      expect(told, isNotEmpty);
+    });
+
+    test('bulk_update_tasks can give each task its own change, and project_id null means the Inbox', () async {
+      await rest(t, '/api/v1/projects', {'name': 'Home'});
+      final one = await addTask(t, 'One #Home');
+      final two = await addTask(t, 'Two');
+      final r = await run(t, 'bulk_update_tasks', {
+        'items': [
+          {'task_id': one['id'], 'changes': {'project_id': null, 'add_labels': ['moved']}},
+          {'task_id': two['id'], 'changes': {'project_id': 'Home', 'priority': 1}},
+        ],
+      });
+      expect((r['updated'] as List).length, 2);
+      final byTitle = {for (final x in await listed(t)) x['title']: x};
+      expect(byTitle['One']!['project_name'], 'Inbox');
+      expect(byTitle['One']!['labels'], ['moved']);
+      expect(byTitle['Two']!['project_name'], 'Home');
+      expect(byTitle['Two']!['priority'], 1);
+      expect(byTitle['Two']!['labels'], isEmpty);
+
+      final single = await run(t, 'update_task', {'task_id': two['id'], 'project_id': null});
+      expect((single['updated'] as Map)['project_name'], 'Inbox');
+    });
+
+    test('bulk_update_tasks sets, adds and removes labels on all of them at once', () async {
+      final ids = [for (final n in ['One %a', 'Two %b']) (await addTask(t, n))['id'] as String];
+      await run(t, 'bulk_update_tasks', {'task_ids': ids, 'changes': {'add_labels': ['c']}});
+      expect({for (final x in await listed(t)) x['title']: x['labels']}, {'One': ['a', 'c'], 'Two': ['b', 'c']});
+      await run(t, 'bulk_update_tasks', {'task_ids': ids, 'changes': {'remove_labels': ['c', 'a']}});
+      expect({for (final x in await listed(t)) x['title']: x['labels']}, {'One': <String>[], 'Two': ['b']});
+      await run(t, 'bulk_update_tasks', {'task_ids': ids, 'changes': {'labels': ['z']}});
+      expect((await listed(t)).every((x) => (x['labels'] as List).single == 'z'), isTrue);
+    });
+
+    test('bulk_update_tasks wants task_ids with changes, or items, not both, and every id must exist', () async {
+      final id = (await addTask(t, 'One'))['id'];
+      expect(await refused(t, 'bulk_update_tasks', {'items': [{'task_id': id, 'changes': {'priority': 1}}], 'task_ids': [id]}), contains('not both'));
+      expect(await refused(t, 'bulk_update_tasks', {'items': [{'task_id': id}]}), contains('changes'));
+      expect(await refused(t, 'bulk_update_tasks', {'items': <Object>[]}), contains('items'));
+      expect(await refused(t, 'bulk_update_tasks', {'items': [{'task_id': 'ghost', 'changes': {'priority': 1}}]}), contains('ghost'));
+      expect(await refused(t, 'bulk_update_tasks', {}), contains('task_ids'));
+    });
+
+    test('bulk_complete_tasks completes several, repeating ones move on, and completed: false reopens', () async {
+      final a = await addTask(t, 'A');
+      final b = await addTask(t, 'B');
+      final weekly = await addTask(t, 'Weekly 2026-10-19 every monday');
+      final r = await run(t, 'bulk_complete_tasks', {'task_ids': [a['id'], b['id'], weekly['id']]});
+      expect((r['completed'] as List).length, 3);
+      expect(r['failed'], isEmpty);
+      expect(await titles(t), ['Weekly']);
+      expect((await listed(t)).single['due'], containsPair('date', '2026-10-26'));
+      final back = await run(t, 'bulk_complete_tasks', {'task_ids': [a['id'], b['id']], 'completed': false});
+      expect((back['reopened'] as List).length, 2);
+      expect(await titles(t), unorderedEquals(['A', 'B', 'Weekly']));
+      expect(await refused(t, 'bulk_complete_tasks', {'task_ids': [a['id'], 'ghost']}), contains('ghost'));
+      expect(await refused(t, 'bulk_complete_tasks', {'task_ids': [for (var i = 0; i < 51; i++) 'id$i']}), contains('at most 50'));
+    });
+
+    test('bulk_create_projects makes several, a later one inside an earlier one; bulk_create_labels does not duplicate', () async {
+      final r = await run(t, 'bulk_create_projects', {
+        'projects': [
+          'Home',
+          {'name': 'Garden', 'parent_id': 'Home', 'color': '#112233', 'is_favorite': true},
+          {'name': ''},
+        ],
+      });
+      final created = r['created'] as List;
+      expect(created.map((e) => (e as Map)['name']), ['Home', 'Garden']);
+      expect(created[1]['parent_id'], created[0]['id']);
+      expect(created[1]['is_favorite'], true);
+      expect(((r['failed'] as List).single as Map)['item'], 3);
+
+      final l = await run(t, 'bulk_create_labels', {'labels': ['a', {'name': 'b', 'color': '#8D75B4'}, 'A']});
+      final labels = l['created'] as List;
+      expect(labels.length, 3);
+      expect(labels[2]['id'], labels[0]['id']);
+      expect(((await run(t, 'list_labels'))['labels'] as List).length, 2);
+      expect(await refused(t, 'bulk_create_labels', {'labels': <String>[]}), contains('labels'));
+      expect(await refused(t, 'bulk_create_projects', {'projects': 'Home'}), contains('projects'));
+    });
+
+    test('every bulk tool says in its description when to use it, and the instructions point at them', () async {
+      final all = (await post('/mcp', rpc('tools/list'), token: t)).json['result']['tools'] as List;
+      for (final tool in all.where((e) => (e['name'] as String).startsWith('bulk_') && !(e['name'] as String).startsWith('bulk_delete'))) {
+        expect(tool['description'], anyOf(contains('prefer this'), contains('Prefer this')), reason: tool['name'] as String);
+      }
+      final r = await post('/mcp', rpc('initialize', {'protocolVersion': '2025-06-18'}), token: t);
+      final text = r.json['result']['instructions'] as String;
+      expect(text, contains('get_workspace_overview'));
+      expect(text, contains('bulk_create_tasks'));
     });
   });
 

@@ -50,3 +50,23 @@ and makes the answers readable (names, not only ids).
   `limit` and `offset` to page.
 - **Project colours** may be written `#RRGGBB` or as the number the apps store.
 - Adding `update_label` needs one small addition to the data layer (`UserModel.updateLabel`).
+
+## Addendum: fewer approvals (bulk reading and writing)
+
+Approved by the owner on 2026-12-19. Assistants ask for approval per tool call, so the goal is to do more per call.
+
+- **`get_workspace_overview`** (read): projects with open-task counts, sections, labels, counts of open / overdue / today /
+  Inbox tasks, and with `include_tasks` (`overdue`, `today`, `inbox`) those lists, 50 each.
+- **`list_tasks`** gains `task_ids` (fetch exactly these; status defaults to `all`; unknown ids come back as `missing`),
+  `project_ids` (any of), `labels` (any of, or all with `match_all`). The single `project_id` and `label` still work and combine with them.
+- **New bulk tools**, each up to 50 items: `bulk_create_tasks` (Quick Add lines plus any `update_task` field),
+  `bulk_complete_tasks` (`completed: false` reopens), `bulk_create_projects` (a later item may name an earlier one as its
+  parent), `bulk_create_labels`. Plain strings are accepted in place of objects.
+- **`bulk_update_tasks`** also takes `items: [{task_id, changes}]` so each task can change differently. Label
+  set / add / remove and moving projects were already there through `labels`, `add_labels`, `remove_labels` and `project_id`.
+- **`project_id: null` means the Inbox** in `update_task` and bulk changes.
+- **`atomic: true`** on every bulk write: the first failure undoes everything (`Store.batch`, a transaction that also holds
+  back webhook and calendar notices until it succeeds) and the error names the item. Without it, each item stands alone,
+  a failed item leaves nothing half-written, and failures are listed under `failed` next to the successes.
+- Names keep the `bulk_` prefix of the existing tools instead of a `_bulk` suffix, so connected assistants keep working.
+- Not changed: the stdio proxy in `tool/mcp` still exposes only its five original tools.
