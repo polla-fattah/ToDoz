@@ -1,6 +1,14 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Sync (R4): talk to the owner's server. Only used once a device is paired. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- ToDoz picks files with Android's own file picker and only opens files kept in its own folder, so it
+         needs no access to the person's photos, videos or music. The open_filex library adds these four
+         permissions to every app that uses it; remove them. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
     <!-- Reminders (FR-N1..N4): show notifications, fire at an exact time, and
          reschedule after a reboot. SCHEDULE_EXACT_ALARM is a user-granted
          permission on Android 12+; the app asks for it in Settings. -->
