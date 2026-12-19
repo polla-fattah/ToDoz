@@ -365,6 +365,7 @@
           <li><a href="#filters" class="docs-nav-link">Boolean Filters</a></li>
           <li><a href="#calendar-view" class="docs-nav-link">Calendar & Time-Grid</a></li>
           <li><a href="#location-reminders" class="docs-nav-link">Location Reminders</a></li>
+          <li><a href="#install-linux" class="docs-nav-link">Install on Linux</a></li>
         </ul>
       </div>
 
@@ -711,8 +712,61 @@ p1 & overdue, p4 & today, #Personal & 7 days</code></pre>
           <li>It is not instant: allow a minute or two, longer in battery saver. A radius under about 150 m can be missed.</li>
           <li>It needs Google Play Services, which Android's geofencing is part of. Android forgets the places at a restart and ToDoz sets them up again by itself.</li>
           <li>The same reminder is not shown again within 30 minutes.</li>
-          <li>Places and location reminders sync between your own devices and are never passed to people you share a project with. Windows can save places and add reminders, but only the phone can fire them.</li>
+          <li>Places and location reminders sync between your own devices and are never passed to people you share a project with. Windows and Linux can save places and add reminders, but only the phone can fire them.</li>
           <li>The map tiles come from openstreetmap.org and load only while the place editor is open.</li>
+        </ul>
+      </section>
+
+      <!-- Install on Linux -->
+      <section id="install-linux" class="docs-section">
+        <div class="docs-section-header">
+          <h2 class="docs-section-title">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-emerald);"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+            Install on Linux
+          </h2>
+          <p class="docs-section-desc">
+            The desktop app for Ubuntu and other Debian-based systems. It works fully offline; sync to your own server is optional.
+          </p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <div class="step-title">Download the package</div>
+            <div class="step-text">
+              <a href="/downloads/ToDoz-amd64.deb" style="color: var(--accent-cyan); font-weight: 600;">ToDoz-amd64.deb</a> (about 10 MB). It needs a 64-bit Intel or AMD computer running <strong>Ubuntu 24.04 or newer</strong>, <strong>Debian 13 or newer</strong>, or another system based on them.
+            </div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <div class="step-title">Install it</div>
+            <div class="step-text">Double-click the file and press <strong>Install</strong> in the Software app, or run this in the folder where you saved it:</div>
+            <div class="code-box">
+              <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+              <pre><code>sudo apt install ./ToDoz-amd64.deb</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <div class="step-title">Open ToDoz</div>
+            <div class="step-text">Find <strong>ToDoz</strong> in your app menu, or type <code>todoz</code> in a terminal. To sync, open <strong>Settings &rarr; Sync</strong> and follow <a href="#device-pairing" style="color: var(--accent-cyan); font-weight: 600;">Connecting Apps to Your Server</a>.</div>
+          </div>
+        </div>
+
+        <h3 style="font-size: 1.1rem; margin: 1.5rem 0 0.5rem;">Good to know</h3>
+        <ul style="color: var(--text-secondary); font-size: 0.92rem; line-height: 1.7; padding-left: 1.2rem;">
+          <li><strong>Your tasks</strong> are kept in a file called <code>taskflow.sqlite</code> in your Documents folder, and automatic backups go to <code>Documents/TaskFlow/backups</code>.</li>
+          <li><strong>The sign-in for your server</strong> is kept in your desktop's keyring (GNOME Keyring or KWallet). Ubuntu has one by default. On a system without one, ToDoz keeps it in a private file that only your user can read, and tells you so on the Sync page.</li>
+          <li><strong>Not on Linux yet:</strong> time reminders and location reminders do not show notifications, there is no home-screen widget, and sync runs only while ToDoz is open. Everything else, including the calendar, filters and Quick Add, works as on Windows.</li>
+          <li><strong>Voice notes</strong> need two small packages: <code>sudo apt install pulseaudio-utils ffmpeg</code>.</li>
+          <li><strong>To remove it:</strong> <code>sudo apt remove todoz</code>. Your tasks stay in your Documents folder.</li>
+          <li>Prefer a browser? The web app your own server serves at <code>/app</code> works on any system.</li>
         </ul>
       </section>
 
@@ -819,14 +873,14 @@ $TF invite "YourName"</code></pre>
             Connecting Apps to Your Server
           </h2>
           <p class="docs-section-desc">
-            Pair Windows Desktop, Android, and Web Browser clients with zero password leakage.
+            Pair Windows, Linux, Android, and Web Browser clients with zero password leakage.
           </p>
         </div>
 
         <div class="step-card">
           <div class="step-num">A</div>
           <div class="step-body">
-            <div class="step-title">Windows & Android App Pairing</div>
+            <div class="step-title">Windows, Linux & Android App Pairing</div>
             <div class="step-text">
               1. Open <strong>ToDoz</strong> on your device.<br>
               2. Go to <strong>Settings</strong> $\rightarrow$ <strong>Sync</strong>.<br>
