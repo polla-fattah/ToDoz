@@ -598,7 +598,7 @@ class _PermissionTileState extends State<_PermissionTile> {
       subtitle: Text(s == null
           ? 'Checking...'
           : ok
-              ? (Platform.isWindows ? 'Reminders appear as Windows notifications, also when ToDoz is closed. Focus assist or Do not disturb can hide them.' : 'Notifications and exact alarms are allowed.')
+              ? (Platform.isWindows ? 'Reminders appear as Windows notifications, also when ToDoz is closed. Focus assist or Do not disturb can hide them.' : Platform.isLinux ? 'Reminders appear as notifications while ToDoz is running, open or minimised. They do not appear after you close it.' : 'Notifications and exact alarms are allowed.')
               : [
                   if (!s.notifications) 'Notifications are off.',
                   if (!s.exact) 'Exact alarms are not allowed, so reminders may be a few minutes late.',

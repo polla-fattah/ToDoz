@@ -16,6 +16,7 @@ import '../data/database.dart';
 import '../data/repository.dart';
 import '../sync/share_notifier.dart';
 import '../ui/notification_controls.dart';
+import 'linux_reminders.dart';
 import 'windows_shortcut.dart';
 
 const _remindersChannel = 'reminders';
@@ -32,12 +33,15 @@ const _windowsGuid = 'b8f5f1a2-6d3c-4f6e-9a0b-4c2e7d1a9e35';
 /// A Windows toast button hands back text like `complete:<task id>` (a plain tap hands back just the task id).
 const _completeAction = 'complete';
 const _snoozeAction = 'snooze10';
+const _linuxIcon = 'dev.polla.todoz'; // the icon name in the desktop's icon theme (the .deb installs it)
 const _digestDaysAhead = 7; // Windows cannot repeat a notification, so the next week of digests is scheduled
 
 /// Schedules local notifications for task reminders and the daily digest
-/// (FR-N1 to FR-N8). Android and Windows; on other platforms every call does
+/// (FR-N1 to FR-N8). Android, Windows and Linux; on other platforms every call does
 /// nothing. On Windows they are scheduled toasts, which the system shows at the
 /// right time even when the app is closed (they are rebuilt whenever the app runs).
+/// Linux cannot schedule a notification, so there ToDoz keeps the schedule itself and
+/// shows each reminder when its time comes, while ToDoz is running (open or minimised).
 ///
 /// Everything it needs comes from the database, so the same code runs in the
 /// app and in the background isolate that handles the Complete and Snooze
@@ -54,10 +58,16 @@ class NotificationService implements NotificationControls, ShareAlerts {
   final _plugin = FlutterLocalNotificationsPlugin();
   bool _ready = false;
 
+  // Linux only: what is waiting to be shown, and the tick that shows it.
+  final _queue = ReminderQueue();
+  bool _ticking = false;
+  DateTime? _lastSync;
+
   static bool get _windows => !kIsWeb && Platform.isWindows;
+  static bool get _linux => !kIsWeb && Platform.isLinux;
 
   @override
-  bool get supported => !kIsWeb && (Platform.isAndroid || Platform.isWindows);
+  bool get supported => !kIsWeb && (Platform.isAndroid || Platform.isWindows || Platform.isLinux);
 
   Future<void> init() async {
     if (!supported || _ready) return;
@@ -74,12 +84,13 @@ class NotificationService implements NotificationControls, ShareAlerts {
       // Keep UTC if the zone cannot be read; reminders then fire in UTC.
     }
     await _plugin.initialize(
-      settings: const InitializationSettings(
+      settings: InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         windows: WindowsInitializationSettings(appName: _windowsAppName, appUserModelId: _windowsAppId, guid: _windowsGuid),
+        linux: LinuxInitializationSettings(defaultActionName: 'Open ToDoz', defaultIcon: ThemeLinuxIcon(_linuxIcon)),
       ),
       onDidReceiveNotificationResponse: _onResponse,
-      onDidReceiveBackgroundNotificationResponse: _windows ? null : notificationBackgroundHandler,
+      onDidReceiveBackgroundNotificationResponse: (_windows || _linux) ? null : notificationBackgroundHandler,
     );
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     await android?.createNotificationChannel(const AndroidNotificationChannel(
@@ -95,12 +106,13 @@ class NotificationService implements NotificationControls, ShareAlerts {
       importance: Importance.defaultImportance,
     ));
     _ready = true;
+    if (_linux) Timer.periodic(const Duration(seconds: 30), (_) => _tick());
   }
 
   /// If the app was started by tapping a notification, the task it was for. A Complete or Snooze button pressed on
   /// a Windows toast while the app was closed is carried out here (and gives no task to open).
   Future<String?> launchTaskId() async {
-    if (!supported) return null;
+    if (!supported || _linux) return null;
     final d = await _plugin.getNotificationAppLaunchDetails();
     if (!(d?.didNotificationLaunchApp ?? false)) return null;
     final payload = d?.notificationResponse?.payload;
@@ -130,7 +142,7 @@ class NotificationService implements NotificationControls, ShareAlerts {
   @override
   Future<bool> requestPermissions() async {
     if (!supported) return false;
-    if (_windows) return true; // Windows asks for nothing
+    if (_windows || _linux) return true; // Windows and Linux ask for nothing
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (android == null) return false;
     final notifications = await android.requestNotificationsPermission() ?? true;
@@ -145,7 +157,7 @@ class NotificationService implements NotificationControls, ShareAlerts {
   @override
   Future<({bool notifications, bool exact})> permissionStatus() async {
     if (!supported) return (notifications: false, exact: false);
-    if (_windows) return (notifications: true, exact: true);
+    if (_windows || _linux) return (notifications: true, exact: true);
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     return (
       notifications: await android?.areNotificationsEnabled() ?? false,
@@ -161,6 +173,10 @@ class NotificationService implements NotificationControls, ShareAlerts {
     final now = repo.now;
     final autoRaw = await repo.getSetting('autoReminder');
     final lead = autoRaw == 'off' ? null : (int.tryParse(autoRaw ?? '') ?? 30);
+    if (_linux) {
+      await _syncLinux(now, lead);
+      return;
+    }
     final fires = upcomingFires(await repo.reminderTasks(), now, autoLeadMinutes: lead, limit: _maxScheduled);
 
     // Windows has no separate call for the pending ones; its cancelAll removes the scheduled toasts.
@@ -177,7 +193,7 @@ class NotificationService implements NotificationControls, ShareAlerts {
       await _plugin.zonedSchedule(
         id: f.notificationId + 2,
         title: f.title,
-        body: f.spec.isRelative && f.spec.offsetMinutes == 0 && !f.automatic ? 'Snoozed reminder' : f.spec.describe(),
+        body: _bodyFor(f),
         scheduledDate: tz.TZDateTime.from(f.at, tz.local),
         notificationDetails: _reminderDetails(f.taskId),
         androidScheduleMode: exactOk ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
@@ -187,13 +203,76 @@ class NotificationService implements NotificationControls, ShareAlerts {
     await _scheduleDigest(now);
   }
 
+  String _bodyFor(Fire f) => f.spec.isRelative && f.spec.offsetMinutes == 0 && !f.automatic ? 'Snoozed reminder' : f.spec.describe();
+
+  Future<String> _digestBody(DateTime now) async {
+    final due = await repo.watchToday(formatDate(dateOnly(now))).first;
+    return due.isEmpty ? 'Nothing is due today.' : '${due.length} task${due.length == 1 ? '' : 's'} due today or overdue.';
+  }
+
+  /// Linux: rebuild what is waiting to be shown. It looks back a little (the queue's grace time) so a reminder
+  /// that fell due between two rebuilds is shown, not lost; the queue itself never shows one twice.
+  Future<void> _syncLinux(DateTime now, int? lead) async {
+    final fires = upcomingFires(await repo.reminderTasks(), now.subtract(_queue.grace), autoLeadMinutes: lead, limit: _maxScheduled);
+    final items = <QueuedNotification>[
+      for (final f in fires) QueuedNotification(id: f.notificationId + 2, at: f.at, title: f.title, body: _bodyFor(f), taskId: f.taskId),
+    ];
+    final raw = await repo.getSetting('digestTime');
+    final minutes = (raw == null || raw == 'off') ? null : parseClock(raw);
+    if (minutes != null) {
+      final body = await _digestBody(now);
+      var first = DateTime(now.year, now.month, now.day, minutes ~/ 60, minutes % 60);
+      if (first.isBefore(now.subtract(_queue.grace))) first = DateTime(now.year, now.month, now.day + 1, minutes ~/ 60, minutes % 60);
+      for (var i = 0; i < _digestDaysAhead; i++) {
+        items.add(QueuedNotification(
+          id: -1 - i,
+          at: DateTime(first.year, first.month, first.day + i, first.hour, first.minute),
+          title: 'Your day in ToDoz',
+          body: i == 0 ? body : 'Open ToDoz to see what is due today.',
+          digest: true,
+        ));
+      }
+    }
+    _queue.replace(items);
+    _lastSync = now;
+  }
+
+  /// Linux: every half minute show what has come due, and rebuild the schedule now and then (it also moves on to
+  /// a new day by itself).
+  Future<void> _tick() async {
+    if (!_ready || _ticking) return;
+    _ticking = true;
+    try {
+      final now = repo.now;
+      final last = _lastSync;
+      if (last == null || now.difference(last) > const Duration(hours: 6)) await sync();
+      for (final item in _queue.takeDue(now)) {
+        await _plugin.show(
+          id: item.id,
+          title: item.title,
+          body: item.body,
+          notificationDetails: item.digest ? _digestDetails : _reminderDetails(item.taskId!),
+          payload: item.taskId,
+        );
+      }
+    } catch (e) {
+      debugPrint('Could not show a reminder: $e');
+    } finally {
+      _ticking = false;
+    }
+  }
+
+  static const _digestDetails = NotificationDetails(
+    android: AndroidNotificationDetails(_digestChannel, 'Daily digest', importance: Importance.defaultImportance),
+    windows: WindowsNotificationDetails(),
+    linux: LinuxNotificationDetails(),
+  );
+
   Future<void> _scheduleDigest(DateTime now) async {
     final raw = await repo.getSetting('digestTime');
     final minutes = (raw == null || raw == 'off') ? null : parseClock(raw);
     if (minutes == null) return;
-    final today = formatDate(dateOnly(now));
-    final due = await repo.watchToday(today).first;
-    final body = due.isEmpty ? 'Nothing is due today.' : '${due.length} task${due.length == 1 ? '' : 's'} due today or overdue.';
+    final body = await _digestBody(now);
     var first = DateTime(now.year, now.month, now.day, minutes ~/ 60, minutes % 60);
     if (!first.isAfter(now)) first = DateTime(now.year, now.month, now.day + 1, minutes ~/ 60, minutes % 60);
     const details = NotificationDetails(
@@ -241,12 +320,20 @@ class NotificationService implements NotificationControls, ShareAlerts {
           importance: Importance.defaultImportance,
         ),
         windows: WindowsNotificationDetails(),
+        linux: LinuxNotificationDetails(),
       ),
       payload: taskId,
     );
   }
 
   NotificationDetails _reminderDetails(String taskId) => NotificationDetails(
+        linux: const LinuxNotificationDetails(
+          urgency: LinuxNotificationUrgency.normal,
+          actions: [
+            LinuxNotificationAction(key: _completeAction, label: 'Complete'),
+            LinuxNotificationAction(key: _snoozeAction, label: 'Snooze 10 min'),
+          ],
+        ),
         windows: WindowsNotificationDetails(
           actions: [
             WindowsAction(content: 'Complete', arguments: '$_completeAction:$taskId'),
@@ -280,7 +367,11 @@ class NotificationService implements NotificationControls, ShareAlerts {
       }
       return;
     }
-    if (r.actionId == null || r.actionId!.isEmpty) onOpenTask?.call(id);
+    if (_linux && (r.actionId == _completeAction || r.actionId == _snoozeAction)) {
+      applyAction(ToastAction(r.actionId!, id)); // the buttons on a Linux notification
+      return;
+    }
+    if (r.actionId == null || r.actionId!.isEmpty || _linux) onOpenTask?.call(id);
   }
 }
 

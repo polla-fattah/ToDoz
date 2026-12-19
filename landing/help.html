@@ -763,7 +763,8 @@ p1 & overdue, p4 & today, #Personal & 7 days</code></pre>
         <ul style="color: var(--text-secondary); font-size: 0.92rem; line-height: 1.7; padding-left: 1.2rem;">
           <li><strong>Your tasks</strong> are kept in a file called <code>taskflow.sqlite</code> in your Documents folder, and automatic backups go to <code>Documents/TaskFlow/backups</code>.</li>
           <li><strong>The sign-in for your server</strong> is kept in your desktop's keyring (GNOME Keyring or KWallet). Ubuntu has one by default. On a system without one, ToDoz keeps it in a private file that only your user can read, and tells you so on the Sync page.</li>
-          <li><strong>Not on Linux yet:</strong> time reminders and location reminders do not show notifications, there is no home-screen widget, and sync runs only while ToDoz is open. Everything else, including the calendar, filters and Quick Add, works as on Windows.</li>
+          <li><strong>Reminders:</strong> time reminders and the daily digest appear as notifications, with <em>Complete</em> and <em>Snooze 10 min</em> buttons, while ToDoz is running, open or minimised. They do not appear after you close it, so leave ToDoz minimised if you rely on them.</li>
+          <li><strong>Not on Linux yet:</strong> location reminders do not fire, there is no home-screen widget, and sync runs only while ToDoz is open. Everything else, including the calendar, filters and Quick Add, works as on Windows.</li>
           <li><strong>Voice notes</strong> need two small packages: <code>sudo apt install pulseaudio-utils ffmpeg</code>.</li>
           <li><strong>To remove it:</strong> <code>sudo apt remove todoz</code>. Your tasks stay in your Documents folder.</li>
           <li>Prefer a browser? The web app your own server serves at <code>/app</code> works on any system.</li>
