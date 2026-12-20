@@ -3,16 +3,83 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sovereign software | ToDoz</title>
-  <meta http-equiv="refresh" content="0; url=https://sovereign.polla.dev/">
-  <link rel="canonical" href="https://sovereign.polla.dev/">
-  <link rel="stylesheet" href="/css/style.css?v=8">
-  <script>location.replace('https://sovereign.polla.dev/');</script>
+  <title>Philosophy | ToDoz</title>
+  <meta name="description" content="ToDoz follows the ideas of sovereign personal software: you keep control of your tasks. The full philosophy lives at sovereign.polla.dev.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=9">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
 </head>
 <body>
+
+  <header class="navbar">
+    <a href="/" class="nav-brand" aria-label="ToDoz home">
+      <img src="/images/ToDoz-logo.svg" width="42" height="36" alt="ToDoz" class="brand-logo-img">
+    </a>
+
+    <ul class="nav-links">
+      <li><a href="/#features" class="nav-link">Features</a></li>
+      <li><a href="/#downloads" class="nav-link">Download</a></li>
+      <li><a href="/help" class="nav-link">Help</a></li>
+      <li><a href="/philosophy" class="nav-link active">Philosophy</a></li>
+      <li><a href="/help#connect-ai" class="nav-link">Connect an AI</a></li>
+    </ul>
+
+    <div class="nav-actions">
+      <a href="https://github.com/polla-fattah/ToDoz" target="_blank" rel="noopener noreferrer" class="btn-icon" aria-label="ToDoz on GitHub" title="GitHub">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
+        </svg>
+      </a>
+      <a href="/app" class="btn btn-primary">Open web app</a>
+    </div>
+  </header>
+
   <main class="policy">
-    <p>The ideas behind ToDoz now live on their own site: <a href="https://sovereign.polla.dev/">sovereign.polla.dev</a>.</p>
-    <p><a href="/">Back to ToDoz</a></p>
+    <h1>Software that stays yours</h1>
+    <p class="lead">ToDoz was made as a working example of sovereign personal software: tools that serve you without taking custody of your information, choices or work.</p>
+
+    <div class="principles">
+      <div class="principle">
+        <h3>Sovereignty</h3>
+        <p>Your tasks live in a database on your own device. No account or subscription is needed, and sync goes only to a server you run.</p>
+      </div>
+      <div class="principle">
+        <h3>Longevity</h3>
+        <p>You can export everything as JSON, CSV or ICS, and keep automatic backups, so your tasks outlast any app.</p>
+      </div>
+      <div class="principle">
+        <h3>Locality</h3>
+        <p>Everything works offline. Syncing is a choice, not a requirement.</p>
+      </div>
+      <div class="principle">
+        <h3>Transparency and control</h3>
+        <p>Repeats and filters follow fixed, tested rules instead of guesses, and every change can be undone.</p>
+      </div>
+    </div>
+
+    <p>The full philosophy, with the thinking behind it, lives on its own site.</p>
+    <p><a href="https://sovereign.polla.dev/" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Read it at sovereign.polla.dev</a></p>
   </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-legal">
+        Open source (MIT), made by <a href="https://polla.dev" target="_blank" rel="noopener noreferrer">Polla Fattah</a>.
+      </div>
+
+      <ul class="footer-nav">
+        <li><a href="/">Home</a></li>
+        <li><a href="/help">Help</a></li>
+        <li><a href="/philosophy">Philosophy</a></li>
+        <li><a href="/privacy">Privacy</a></li>
+        <li><a href="https://github.com/polla-fattah/ToDoz" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+      </ul>
+    </div>
+  </footer>
+
 </body>
 </html>

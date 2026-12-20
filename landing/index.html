@@ -7,8 +7,8 @@
   <meta name="description" content="ToDoz is a task manager that works offline on Windows, Linux, Android and in your browser. No account needed. Open source.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=8">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=9">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="48x48">
   <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
@@ -17,12 +17,14 @@
 
   <header class="navbar">
     <a href="/" class="nav-brand" aria-label="ToDoz home">
-      <img src="/images/ToDoz-logo.svg" width="47" height="40" alt="ToDoz" class="brand-logo-img">
+      <img src="/images/ToDoz-logo.svg" width="42" height="36" alt="ToDoz" class="brand-logo-img">
     </a>
 
     <ul class="nav-links">
+      <li><a href="#features" class="nav-link">Features</a></li>
       <li><a href="#downloads" class="nav-link">Download</a></li>
       <li><a href="/help" class="nav-link">Help</a></li>
+      <li><a href="/philosophy" class="nav-link">Philosophy</a></li>
       <li><a href="/help#connect-ai" class="nav-link">Connect an AI</a></li>
     </ul>
 
@@ -38,85 +40,146 @@
 
   <main>
     <section class="hero">
-      <h1 class="hero-title">Task management that fits you</h1>
-      <p class="hero-subtitle">
-        ToDoz is a task manager that works offline on Windows, Linux, Android and in your browser. No account needed.
-      </p>
-
-      <div class="hero-cta-group">
-        <a href="#downloads" class="btn btn-primary btn-lg">Download ToDoz</a>
-        <a href="/app" class="btn btn-secondary btn-lg">Open web app</a>
+      <div class="hero-text">
+        <h1 class="hero-title">Task management that fits you</h1>
+        <p class="hero-subtitle">
+          ToDoz is a task manager that works offline on Windows, Linux, Android and in your browser. No account needed.
+        </p>
+        <div class="hero-cta-group">
+          <a href="#downloads" class="btn btn-primary btn-lg">Download ToDoz</a>
+          <a href="/app" class="btn btn-secondary btn-lg">Open web app</a>
+        </div>
+        <p class="hero-note">Free and open source.</p>
       </div>
 
-      <div class="preview-card" aria-hidden="true">
-        <div class="preview-body">
-          <div class="preview-sidebar">
-            <div class="sidebar-row active"><span>Today</span><span class="sidebar-count">3</span></div>
-            <div class="sidebar-row"><span>Inbox</span><span class="sidebar-count">4</span></div>
-            <div class="sidebar-row"><span>Upcoming</span></div>
-            <div class="sidebar-row"><span>Calendar</span></div>
-            <div class="sidebar-label">Projects</div>
-            <div class="sidebar-row"><span># Home</span></div>
-            <div class="sidebar-row"><span># Work</span></div>
-            <div class="sidebar-row"><span># Garden</span></div>
+      <div class="hero-visual" aria-hidden="true">
+        <div class="today-card">
+          <div class="today-head"><strong>Today</strong><span>3 tasks</span></div>
+
+          <div class="quickadd">
+            <span class="plus">+</span>
+            <span id="quickadd-text">Call the dentist <span class="t-date">tomorrow at 10am</span> <span class="t-pri">p1</span> <span class="t-proj">#home</span></span>
           </div>
 
-          <div class="preview-main">
-            <div class="preview-quickadd">
-              <span>+</span>
-              <span id="quickadd-text">Call the dentist tomorrow at 10am p1 #home</span>
+          <div class="task-list">
+            <div class="task-item">
+              <div class="task-left"><div class="task-box p1"></div><div>Send the quarterly report</div></div>
+              <span class="task-tag">Work</span>
             </div>
-
-            <div class="task-list">
-              <div class="task-item">
-                <div class="task-left">
-                  <div class="task-box p1"></div>
-                  <div>Send the quarterly report</div>
-                </div>
-                <div class="task-tags"><span>Today 2:00 PM</span><span>#Work</span></div>
-              </div>
-
-              <div class="task-item">
-                <div class="task-left">
-                  <div class="task-box"></div>
-                  <div>Buy seeds for the garden</div>
-                </div>
-                <div class="task-tags"><span>Today 5:30 PM</span><span>#Garden</span></div>
-              </div>
-
-              <div class="task-item">
-                <div class="task-left">
-                  <div class="task-box"></div>
-                  <div>Plan the team lunch</div>
-                </div>
-                <div class="task-tags"><span>Tomorrow 10:00 AM</span><span>#Work</span></div>
-              </div>
+            <div class="task-item">
+              <div class="task-left"><div class="task-box"></div><div>Buy seeds for the garden</div></div>
+              <span class="task-tag">Garden</span>
+            </div>
+            <div class="task-item">
+              <div class="task-left"><div class="task-box done"></div><div class="task-title-done">Book the team lunch</div></div>
+              <span class="task-tag">Work</span>
             </div>
           </div>
+        </div>
+
+        <div class="toast">
+          <div class="toast-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          </div>
+          <div><strong>Talk to Sam</strong><span>You arrived at Work</span></div>
         </div>
       </div>
     </section>
 
     <section id="features" class="section">
-      <h2 class="section-title">What you get</h2>
-      <ul class="feature-grid">
-        <li><strong>Works offline</strong></li>
-        <li><strong>Quick Add</strong> <span>Type <code>Call Sam tomorrow 5pm p1 #Work</code> and it is filed for you.</span></li>
-        <li><strong>Repeating tasks</strong> <span>Like <code>every last workday</code>.</span></li>
-        <li><strong>Calendar</strong> <span>Day, three days, week or month. Drag a task to reschedule it.</span></li>
-        <li><strong>Reminders</strong> <span>By time on every device, and by place on Android.</span></li>
-        <li><strong>Filters</strong> <span>Like <code>(today | overdue) &amp; #Work</code>.</span></li>
-        <li><strong>Sync between devices</strong> <span>Optional, with a server you run yourself.</span></li>
-        <li><strong>AI assistants</strong> <span>Claude, ChatGPT and Gemini can add and find tasks.</span></li>
-      </ul>
+      <h2 class="section-title">Everything you need, nothing in the way</h2>
+      <p class="section-lead">A fast task list with the features that matter, on every device.</p>
+
+      <div class="bento">
+        <div class="tile wide blue">
+          <h3>Quick Add</h3>
+          <p>Type a task the way you would say it. ToDoz finds the date, priority and project for you.</p>
+          <div class="tile-visual">
+            <div class="quickadd" style="margin: 0; background: rgba(255,255,255,0.85);">
+              <span class="plus">+</span>
+              <span>Call Sam <span class="t-date">tomorrow 5pm</span> <span class="t-pri">p1</span> <span class="t-proj">#Work</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="tile mint">
+          <div class="tile-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+          </div>
+          <h3>Works offline</h3>
+          <p>Your tasks live on your device. No account, no sign-up.</p>
+        </div>
+
+        <div class="tile violet">
+          <h3>Repeating tasks</h3>
+          <p>Say how often, or repeat from the day you finish.</p>
+          <div class="tile-visual chips">
+            <span class="chip">every last workday</span>
+            <span class="chip">every! 2 weeks</span>
+          </div>
+        </div>
+
+        <div class="tile">
+          <h3>Calendar</h3>
+          <p>Day, three days, week or month. Drag to move, pull to resize.</p>
+          <div class="tile-visual">
+            <div class="mini-cal"><span class="b1"></span><span class="b3"></span><span class="b2"></span><span></span><span></span><span></span></div>
+          </div>
+        </div>
+
+        <div class="tile amber">
+          <div class="tile-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+          </div>
+          <h3>Reminders</h3>
+          <p>By time on every device, and by place on Android, even when the app is closed.</p>
+        </div>
+
+        <div class="tile">
+          <h3>Filters</h3>
+          <p>Save the views you use most, built from simple rules.</p>
+          <div class="tile-visual chips">
+            <span class="chip">(today | overdue) &amp; #Work</span>
+          </div>
+        </div>
+
+        <div class="tile blue">
+          <h3>Sync, on your terms</h3>
+          <p>Keep your devices in step with a server you run yourself. It is optional.</p>
+        </div>
+
+        <div class="tile violet">
+          <h3>Works with AI assistants</h3>
+          <p>Claude, ChatGPT and Gemini can add and find your tasks. <a href="/help#connect-ai">Connect one</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="band">
+        <div>
+          <h2>Software that stays yours</h2>
+          <p>ToDoz follows the ideas of sovereign personal software: you keep control of your data, and the app keeps working without anyone else's cloud.</p>
+          <a href="https://sovereign.polla.dev/" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Read the philosophy</a>
+        </div>
+        <ul>
+          <li>Your tasks are stored on your device</li>
+          <li>Sync goes only to a server you choose</li>
+          <li>Export everything as JSON, CSV or ICS</li>
+        </ul>
+      </div>
     </section>
 
     <section id="downloads" class="section">
       <h2 class="section-title">Get ToDoz</h2>
+      <p class="section-lead">Pick your device. Everything is free.</p>
 
       <div class="download-grid">
         <div class="download-card">
           <div>
+            <div class="tile-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+            </div>
             <div class="download-platform">Windows</div>
             <div class="download-meta">Windows 10 or 11</div>
           </div>
@@ -125,6 +188,9 @@
 
         <div class="download-card">
           <div>
+            <div class="tile-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+            </div>
             <div class="download-platform">Android</div>
             <div class="download-meta">Android 8 or newer</div>
           </div>
@@ -133,6 +199,9 @@
 
         <div class="download-card">
           <div>
+            <div class="tile-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            </div>
             <div class="download-platform">Linux</div>
             <div class="download-meta">Ubuntu 24.04+, Debian 13+</div>
           </div>
@@ -141,6 +210,9 @@
 
         <div class="download-card">
           <div>
+            <div class="tile-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>
+            </div>
             <div class="download-platform">Web</div>
             <div class="download-meta">Any modern browser</div>
           </div>
@@ -152,14 +224,18 @@
     </section>
 
     <section id="connect" class="section">
+      <h2 class="section-title">Connect</h2>
+      <p class="section-lead">ToDoz works on its own. Connect it when you want more.</p>
+
       <div id="do-i-need-a-server" class="note-box">
         <h3>Do I need a server?</h3>
         <p>No. ToDoz works fully on its own. A server is only for keeping your devices in step, and you run it yourself, so your tasks only go where you send them.</p>
-        <p>
-          <a href="/help#self-hosting">Set up a server</a> &nbsp;·&nbsp;
-          <a href="/help#device-pairing">Connect your apps</a> &nbsp;·&nbsp;
-          <a href="/help#connect-ai">Connect an AI assistant</a>
-        </p>
+      </div>
+
+      <div class="link-tiles">
+        <a class="link-tile" href="/help#self-hosting"><strong>Set up a server</strong><span>Run your own sync server.</span></a>
+        <a class="link-tile" href="/help#device-pairing"><strong>Connect your apps</strong><span>Pair a phone, computer or browser.</span></a>
+        <a class="link-tile" href="/help#connect-ai"><strong>Connect an AI assistant</strong><span>Claude, ChatGPT or Gemini.</span></a>
       </div>
     </section>
   </main>
@@ -167,11 +243,12 @@
   <footer class="footer">
     <div class="footer-inner">
       <div class="footer-legal">
-        Open source (MIT), made by Polla Fattah. Built around the ideas of <a href="https://sovereign.polla.dev/" target="_blank" rel="noopener noreferrer">sovereign software</a>.
+        Open source (MIT), made by Polla Fattah. See <a href="https://sovereign.polla.dev/" target="_blank" rel="noopener noreferrer">sovereign.polla.dev</a>.
       </div>
 
       <ul class="footer-nav">
         <li><a href="/help">Help</a></li>
+        <li><a href="/philosophy">Philosophy</a></li>
         <li><a href="/privacy">Privacy</a></li>
         <li><a href="https://github.com/polla-fattah/ToDoz" target="_blank" rel="noopener noreferrer">GitHub</a></li>
       </ul>
