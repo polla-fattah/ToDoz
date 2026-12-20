@@ -3,468 +3,176 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ToDoz — Sovereign, Offline-First Task Management</title>
-  <meta name="description" content="Personal, offline-first task manager built for sub-100ms speed, mathematical recurrence, calendar time-grids, and zero AI bloat. Available on Windows, Linux, Android, and Web.">
+  <title>ToDoz: a calm task manager that works offline</title>
+  <meta name="description" content="ToDoz is a task manager that works offline on Windows, Linux, Android and in your browser. No account needed. Open source.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=7">
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=8">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="48x48">
   <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
 </head>
 <body>
 
-  <!-- Navigation -->
   <header class="navbar">
-    <a href="/" class="nav-brand">
-      <img src="/images/ToDoz-logo.svg" width="52" height="44" alt="ToDoz" class="brand-logo-img">
-      <span class="brand-badge">v1.0 Sovereign</span>
+    <a href="/" class="nav-brand" aria-label="ToDoz home">
+      <img src="/images/ToDoz-logo.svg" width="47" height="40" alt="ToDoz" class="brand-logo-img">
     </a>
 
     <ul class="nav-links">
-      <li><a href="#features" class="nav-link">Features</a></li>
-      <li><a href="/philosophy" class="nav-link">Philosophy</a></li>
-      <li><a href="#views" class="nav-link">Views</a></li>
-      <li><a href="#downloads" class="nav-link">Downloads</a></li>
-      <li><a href="/help" class="nav-link">Docs &amp; Help</a></li>
-      <li><a href="/help#connect-ai" class="nav-link">Connect AI</a></li>
+      <li><a href="#downloads" class="nav-link">Download</a></li>
+      <li><a href="/help" class="nav-link">Help</a></li>
+      <li><a href="/help#connect-ai" class="nav-link">Connect an AI</a></li>
     </ul>
 
     <div class="nav-actions">
-      <a href="https://github.com/polla-fattah/ToDoz" target="_blank" rel="noopener noreferrer" class="btn-icon" aria-label="GitHub Repository" title="GitHub">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+      <a href="https://github.com/polla-fattah/ToDoz" target="_blank" rel="noopener noreferrer" class="btn-icon" aria-label="ToDoz on GitHub" title="GitHub">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
         </svg>
       </a>
-      <a href="/app" class="btn btn-primary">
-        Open Web App
-      </a>
+      <a href="/app" class="btn btn-primary">Open web app</a>
     </div>
   </header>
 
-  <!-- Hero Section -->
-  <section class="hero">
-    <div class="hero-pill">
-      Offline-First • Zero Cloud Lock-In • Sub-100ms
-    </div>
+  <main>
+    <section class="hero">
+      <h1 class="hero-title">A calm place for your tasks</h1>
+      <p class="hero-subtitle">
+        ToDoz is a task manager that works offline on Windows, Linux, Android and in your browser. No account needed.
+      </p>
 
-    <h1 class="hero-title">
-      Sovereign Task Execution.
-      <span class="hero-subhead">Fast, deterministic, and respectful of your attention.</span>
-    </h1>
-
-    <p class="hero-subtitle">
-      A local-first task manager built for sub-100ms response, deterministic recurrence parsing, Google Calendar time-grids, and self-hosted private synchronization. No subscriptions, no tracking telemetry, and zero AI bloat.
-    </p>
-
-    <div class="hero-cta-group">
-      <a href="#downloads" class="btn btn-primary btn-lg">
-        Download Installers
-      </a>
-      <a href="/app" class="btn btn-secondary btn-lg">
-        Launch Web App
-      </a>
-      <a href="/philosophy" class="btn btn-subtle btn-lg">
-        Read Philosophy →
-      </a>
-    </div>
-
-    <!-- Sleek Desktop Preview -->
-    <div class="preview-card">
-      <div class="preview-header">
-        <div class="window-dots">
-          <span class="dot"></span>
-          <span class="dot"></span>
-          <span class="dot"></span>
-        </div>
-        <div class="preview-title">ToDoz — Today &amp; Schedule</div>
+      <div class="hero-cta-group">
+        <a href="#downloads" class="btn btn-primary btn-lg">Download ToDoz</a>
+        <a href="/app" class="btn btn-secondary btn-lg">Open web app</a>
       </div>
 
-      <div class="preview-body">
-        <div class="preview-sidebar">
-          <div class="sidebar-row active">
-            <span>📅 Today</span>
-            <span style="font-size: 0.75rem; color: var(--text-muted);">3</span>
-          </div>
-          <div class="sidebar-row">
-            <span>📥 Inbox</span>
-            <span style="font-size: 0.75rem; color: var(--text-muted);">4</span>
-          </div>
-          <div class="sidebar-row">
-            <span>🗓️ Upcoming</span>
-          </div>
-          <div class="sidebar-row">
-            <span>📊 Calendar View</span>
-          </div>
-          <div class="sidebar-label">Projects</div>
-          <div class="sidebar-row"><span># Research</span></div>
-          <div class="sidebar-row"><span># Teaching</span></div>
-          <div class="sidebar-row"><span># SmartGate</span></div>
-        </div>
-
-        <div class="preview-main">
-          <div class="preview-quickadd">
-            <span style="color: var(--text-muted);">+</span>
-            <span id="quickadd-text">Review PhD thesis draft tomorrow at 4pm p1 #research</span>
+      <div class="preview-card" aria-hidden="true">
+        <div class="preview-body">
+          <div class="preview-sidebar">
+            <div class="sidebar-row active"><span>Today</span><span class="sidebar-count">3</span></div>
+            <div class="sidebar-row"><span>Inbox</span><span class="sidebar-count">4</span></div>
+            <div class="sidebar-row"><span>Upcoming</span></div>
+            <div class="sidebar-row"><span>Calendar</span></div>
+            <div class="sidebar-label">Projects</div>
+            <div class="sidebar-row"><span># Home</span></div>
+            <div class="sidebar-row"><span># Work</span></div>
+            <div class="sidebar-row"><span># Garden</span></div>
           </div>
 
-          <div class="task-list">
-            <div class="task-item">
-              <div class="task-left">
-                <div class="task-box p1"></div>
-                <div style="font-weight: 500;">Review Association Rule Mining benchmark experiment</div>
-              </div>
-              <div class="task-tags">
-                <span>Today 2:00 PM</span>
-                <span>#Research</span>
-              </div>
+          <div class="preview-main">
+            <div class="preview-quickadd">
+              <span>+</span>
+              <span id="quickadd-text">Call the dentist tomorrow at 10am p1 #home</span>
             </div>
 
-            <div class="task-item">
-              <div class="task-left">
-                <div class="task-box"></div>
-                <div>Bologna Process syllabus updates for Software Engineering</div>
+            <div class="task-list">
+              <div class="task-item">
+                <div class="task-left">
+                  <div class="task-box p1"></div>
+                  <div>Send the quarterly report</div>
+                </div>
+                <div class="task-tags"><span>Today 2:00 PM</span><span>#Work</span></div>
               </div>
-              <div class="task-tags">
-                <span>Today 5:30 PM</span>
-                <span>#Teaching</span>
-              </div>
-            </div>
 
-            <div class="task-item">
-              <div class="task-left">
-                <div class="task-box"></div>
-                <div>Sync meeting on SmartGate infrastructure deployment</div>
+              <div class="task-item">
+                <div class="task-left">
+                  <div class="task-box"></div>
+                  <div>Buy seeds for the garden</div>
+                </div>
+                <div class="task-tags"><span>Today 5:30 PM</span><span>#Garden</span></div>
               </div>
-              <div class="task-tags">
-                <span>Tomorrow 10:00 AM</span>
-                <span>#SmartGate</span>
+
+              <div class="task-item">
+                <div class="task-left">
+                  <div class="task-box"></div>
+                  <div>Plan the team lunch</div>
+                </div>
+                <div class="task-tags"><span>Tomorrow 10:00 AM</span><span>#Work</span></div>
               </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- The Philosophy Section (Clickable from Nav & Hero) -->
-  <section id="philosophy" class="section" style="border-top: 1px solid var(--border-subtle);">
-    <div class="section-tag">THE MANIFESTO</div>
-    <h2 class="section-title">The ToDoz Philosophy</h2>
-    <p class="section-desc">
-      Modern productivity software has lost its way into subscription paywalls, tracking telemetry, and sluggish cloud bloat. ToDoz is a reference implementation of <a href="https://sovereign.polla.dev/" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">Sovereign Personal Software</a>, built around four foundational principles with AI used to lower the cost of building it, not to add weight to the product.
-    </p>
-
-    <div class="manifesto-banner" style="margin-bottom: 2rem;">
-      <div class="manifesto-quote">
-        "Software should serve people without claiming permanent custody over their information, choices, or work."
-      </div>
-      <a href="https://sovereign.polla.dev/" class="btn btn-primary" target="_blank" rel="noopener noreferrer">
-        Read the full manifesto →
-      </a>
-    </div>
-
-    <div class="pillar-grid">
-      <div class="pillar-card">
-        <div class="pillar-num">PRINCIPLE I</div>
-        <div class="pillar-title">Sovereignty</div>
-        <div class="pillar-text">
-          Authority belongs to the user. Tasks live in a local SQLite database you control, with self-hosted sync, revocable device tokens, and freedom from mandatory cloud accounts.
-        </div>
-      </div>
-
-      <div class="pillar-card">
-        <div class="pillar-num">PRINCIPLE II</div>
-        <div class="pillar-title">Longevity</div>
-        <div class="pillar-text">
-          Information outlives software. Documented SQLite schemas, portable exports (JSON, CSV, ICS), and verified backups keep your commitments readable for decades.
-        </div>
-      </div>
-
-      <div class="pillar-card">
-        <div class="pillar-num">PRINCIPLE III</div>
-        <div class="pillar-title">Locality</div>
-        <div class="pillar-text">
-          Independence is designed in. Creating, completing, searching, and filtering tasks work completely offline; synchronization is an optional transport, never a prerequisite.
-        </div>
-      </div>
-
-      <div class="pillar-card">
-        <div class="pillar-num">PRINCIPLE IV</div>
-        <div class="pillar-title">Transparency &amp; Control</div>
-        <div class="pillar-text">
-          Consequential behavior remains governable. Recurrence rules and Boolean filters are deterministic and testable, every change is logged with Undo, and sync rules are disclosed honestly.
-        </div>
-      </div>
-
-      <div class="pillar-card">
-        <div class="pillar-num">SUPPORTING QUALITY · T6</div>
-        <div class="pillar-title">Interoperability &amp; Maintainability</div>
-        <div class="pillar-text">
-          Focused task execution that connects to Markdown vaults, journals, and calendars via documented REST APIs, signed webhooks, ICS feeds, and CSV/JSON interchange.
-        </div>
-      </div>
-
-      <div class="pillar-card">
-        <div class="pillar-num">SUPPORTING QUALITY · T7</div>
-        <div class="pillar-title">Human Experience &amp; Speed</div>
-        <div class="pillar-text">
-          Immediate sub-100ms feedback on local SQLite operations, keyboard-first Quick Add, and respectful notifications without dark patterns or cloud spinners.
-        </div>
-      </div>
-
-      <div class="pillar-card" style="display: flex; flex-direction: column; justify-content: center; background: rgba(255, 255, 255, 0.02); grid-column: 1 / -1;">
-        <div class="pillar-num">EVIDENCE-LED EVALUATION</div>
-        <div class="pillar-title">Five Eligibility Requirements (E1–E5) &amp; Seven Verification Procedures (T1–T7)</div>
-        <div class="pillar-text" style="margin-bottom: 1rem;">
-          Ownership &amp; Exit (T1) • Preservation &amp; Recovery (T2) • Offline Independence (T3) • Operational Transparency (T4) • Security, Custody &amp; Continuity (T5) • Interoperability (T6) • Human Experience (T7).
-        </div>
-        <div style="display: flex; flex-wrap: wrap; gap: 1.25rem;">
-          <a href="https://sovereign.polla.dev/methodology/" target="_blank" rel="noopener noreferrer" style="color: var(--text-primary); font-size: 0.85rem; font-weight: 600; text-decoration: underline;">
-            Read the evaluation methodology →
-          </a>
-          <a href="https://sovereign.polla.dev/lineage/" target="_blank" rel="noopener noreferrer" style="color: var(--text-primary); font-size: 0.85rem; font-weight: 600; text-decoration: underline;">
-            Explore the intellectual lineage →
-          </a>
-          <a href="https://sovereign.polla.dev/directory/" target="_blank" rel="noopener noreferrer" style="color: var(--text-primary); font-size: 0.85rem; font-weight: 600; text-decoration: underline;">
-            Browse the Sovereign Index →
-          </a>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Features Grid -->
-  <section id="features" class="section" style="border-top: 1px solid var(--border-subtle);">
-    <div class="section-tag">ENGINEERING FOUNDATIONS</div>
-    <h2 class="section-title">Built with Craftsmanship</h2>
-    <p class="section-desc">
-      Modeled on Todoist’s peak workflow speed and enhanced with native offline database storage and self-hosted control.
-    </p>
-
-    <div class="feature-grid">
-      <div class="feature-card">
-        <div class="feature-title">100% Offline SQLite Store</div>
-        <div class="feature-desc">
-          Runs on Drift SQLite. Complete tasks, reorder boards, and filter views instantaneously on planes, trains, or offline server rooms.
-        </div>
-      </div>
-
-      <div class="feature-card">
-        <div class="feature-title">Mathematical Recurrence</div>
-        <div class="feature-desc">
-          Supports <code>every! 2 months</code> (completion-based), <code>every 1st wed</code>, <code>every last workday</code>, and explicit refusal of ambiguous grammar.
-        </div>
-      </div>
-
-      <div class="feature-card">
-        <div class="feature-title">Google Calendar Style Time-Grid</div>
-        <div class="feature-desc">
-          Day, 3-Day, Week, and Month in light and dark, on the web, Windows and Android. Tap a slot to add, drag to move, drag the bottom edge to resize in 15-minute steps, and see repeating tasks on their later days.
-        </div>
-      </div>
-
-      <div class="feature-card">
-        <div class="feature-title">Location Reminders</div>
-        <div class="feature-desc">
-          Save places like Work or Home and get “when I arrive” or “when I leave” reminders on Android, even while the app is closed. Pick the place on an OpenStreetMap map or use your current location.
-        </div>
-      </div>
-
-      <div class="feature-card">
-        <div class="feature-title">Reminders on Every Device</div>
-        <div class="feature-desc">
-          Several time reminders per task on Android and Windows, with Complete and Snooze buttons on the notification and an optional daily digest. Windows reminders fire even when ToDoz is closed.
-        </div>
-      </div>
-
-      <div class="feature-card">
-        <div class="feature-title">Boolean Filter Engine</div>
-        <div class="feature-desc">
-          Full query grammar: <code>(today | overdue) &amp; #Research</code>, <code>p1 &amp; overdue, p4 &amp; today</code>, and <code>due before: next monday</code>.
-        </div>
-      </div>
-
-      <div class="feature-card">
-        <div class="feature-title">Zero-Password Pairing</div>
-        <div class="feature-desc">
-          Join devices via short-lived cryptographic pairing codes. No plaintext passwords or email verification traps required.
-        </div>
-      </div>
-
-      <div class="feature-card">
-        <div class="feature-title">Self-Hosted Sync Server</div>
-        <div class="feature-desc">
-          Lightweight Docker service using field-level Last-Write-Wins (LWW) conflict resolution and Tailscale mesh support.
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Interactive Views -->
-  <section id="views" class="section" style="border-top: 1px solid var(--border-subtle);">
-    <div class="section-tag">VIEW DIMENSIONS</div>
-    <h2 class="section-title">One Task Model. Three Perspectives.</h2>
-    <p class="section-desc">
-      Switch between chronological time blocks, visual kanban pipelines, and hierarchical project trees.
-    </p>
-
-    <div class="tab-box">
-      <div class="tab-nav">
-        <button class="tab-btn active" data-tab="tab-calendar">Calendar Time-Grid</button>
-        <button class="tab-btn" data-tab="tab-location">Location Reminders</button>
-        <button class="tab-btn" data-tab="tab-recurrence">Recurrence Rules</button>
-        <button class="tab-btn" data-tab="tab-filters">Boolean Queries</button>
-        <button class="tab-btn" data-tab="tab-sync">LWW Synchronization</button>
-      </div>
-
-      <div class="tab-content">
-        <div id="tab-calendar" class="tab-pane active">
-          <p style="color: var(--text-secondary); margin-bottom: 1rem; font-size: 0.95rem;">
-            Drawn natively with a "now" marker line, side-by-side overlapping event handling, and 15-minute snap handles:
-          </p>
-          <div class="code-snippet">
-• Day View      - Micro-schedule today's hours with exact 15m time blocks
-• 3-Day View    - Multi-day tactical sprint planning
-• Week View     - Broad 7-day operational horizon (computers and tablets)
-• Month View    - High-level bird's-eye view with drag-and-drop reschedule
-• Tap a slot to add, drag to move, drag the bottom edge to resize
-• Repeating tasks show faded on their later days
-• Light and dark, the same on web, Windows and Android
-          </div>
-        </div>
-
-        <div id="tab-location" class="tab-pane">
-          <p style="color: var(--text-secondary); margin-bottom: 1rem; font-size: 0.95rem;">
-            Reminders that follow you, not the clock (Android). Android's own geofencing watches the places while ToDoz is closed:
-          </p>
-          <div class="code-snippet">
-• Save a place: tap the map, use your current location, or type coordinates
-• On a task, choose Location: "When I arrive" or "When I leave"
-• Arrive at Work  -> "Talk to Sam - You arrived at Work"
-• Needs location set to "Allow all the time"; takes a minute or two to notice
-• Places sync between your devices and stay private to you
-          </div>
-        </div>
-
-        <div id="tab-recurrence" class="tab-pane">
-          <p style="color: var(--text-secondary); margin-bottom: 1rem; font-size: 0.95rem;">
-            Mathematical natural language recurrence parsed offline with deterministic precision:
-          </p>
-          <div class="code-snippet">
-every day                        -> Repeats every calendar day
-every mon, fri at 8pm            -> Strict day-of-week &amp; time constraints
-every 1st wed                    -> Dynamic positional week calculations
-every! 2 months                  -> Completion-based (schedules from when you finish)
-after 10 days                    -> Exact delay interval after checkoff
-          </div>
-        </div>
-
-        <div id="tab-filters" class="tab-pane">
-          <p style="color: var(--text-secondary); margin-bottom: 1rem; font-size: 0.95rem;">
-            Boolean query language evaluated across priorities, dates, labels, and project hierarchies:
-          </p>
-          <div class="code-snippet">
-(today | overdue) &amp; #Research       -> High-priority focus for active research papers
-p1 &amp; overdue, p4 &amp; today            -> Critical items + low-stress items
-##Engineering &amp; %bologna             -> Sub-projects matching specific tags
-due before: next monday &amp; !assigned -> Tasks requiring personal triage this week
-          </div>
-        </div>
-
-        <div id="tab-sync" class="tab-pane">
-          <p style="color: var(--text-secondary); margin-bottom: 1rem; font-size: 0.95rem;">
-            Field-level Last-Write-Wins (LWW) ensures offline multi-device edits merge cleanly:
-          </p>
-          <div class="code-snippet">
-• SQLite Triggers record modified fields to a local dirty log
-• Incremental sync transfers only delta changes upon network reconnection
-• Android WorkManager keeps background reminders refreshed every ~15 mins
-• Windows Toast notifications fire even when the application is completely closed
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Downloads Section -->
-  <section id="downloads" class="section" style="border-top: 1px solid var(--border-subtle);">
-    <div class="section-tag">CROSS-PLATFORM</div>
-    <h2 class="section-title">Install ToDoz Everywhere</h2>
-    <p class="section-desc">
-      Native client performance on desktop and mobile, plus instant web access from any browser.
-    </p>
-
-    <div id="do-i-need-a-server" style="scroll-margin-top: 6rem; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: var(--radius-md); padding: 1.3rem 1.6rem; margin-bottom: 2rem; line-height: 1.7;">
-      <strong style="font-size: 1.1rem; color: var(--text-primary);">Do I need a server?</strong>
-      <ul style="margin: 0.6rem 0 0 1.1rem; color: var(--text-secondary);">
-        <li><strong style="color: var(--text-primary);">No.</strong> ToDoz is a complete app on its own. Everything works offline, with no account and no sign-up.</li>
-        <li><strong style="color: var(--text-primary);">Only for sync.</strong> To keep your phone, computer and browser in step, you run your own ToDoz server (free and open source). <a href="/help#self-hosting" style="color: var(--accent-cyan); font-weight: 600;">How to set one up</a></li>
-        <li>Then in the app open <strong style="color: var(--text-primary);">Settings &rarr; Sync</strong> and type your server address and the pairing code from your server.</li>
-        <li><strong style="color: var(--text-primary);">There is no ToDoz cloud.</strong> Your tasks go only to the server you choose.</li>
+    <section id="features" class="section">
+      <h2 class="section-title">What you get</h2>
+      <ul class="feature-grid">
+        <li><strong>Works offline</strong></li>
+        <li><strong>Quick Add</strong> <span>Type <code>Call Sam tomorrow 5pm p1 #Work</code> and it is filed for you.</span></li>
+        <li><strong>Repeating tasks</strong> <span>Like <code>every last workday</code>.</span></li>
+        <li><strong>Calendar</strong> <span>Day, three days, week or month. Drag a task to reschedule it.</span></li>
+        <li><strong>Reminders</strong> <span>By time on every device, and by place on Android.</span></li>
+        <li><strong>Filters</strong> <span>Like <code>(today | overdue) &amp; #Work</code>.</span></li>
+        <li><strong>Sync between devices</strong> <span>Optional, with a server you run yourself.</span></li>
+        <li><strong>AI assistants</strong> <span>Claude, ChatGPT and Gemini can add and find tasks.</span></li>
       </ul>
-    </div>
+    </section>
 
-    <div class="download-grid">
-      <!-- Windows MSI -->
-      <div class="download-card">
-        <div>
-          <div class="download-platform">Windows Desktop</div>
-          <div class="download-meta">Windows 10 / 11 (64-bit)</div>
-          <p class="download-note">
-            Authentic Windows MSI installer with toast reminders that fire even when ToDoz is closed, a Google-style calendar, and Start Menu integration.
-          </p>
+    <section id="downloads" class="section">
+      <h2 class="section-title">Get ToDoz</h2>
+
+      <div class="download-grid">
+        <div class="download-card">
+          <div>
+            <div class="download-platform">Windows</div>
+            <div class="download-meta">Windows 10 or 11</div>
+          </div>
+          <a href="/downloads/ToDoz-Setup.msi" class="btn btn-primary">Download installer</a>
         </div>
-        <a href="/downloads/ToDoz-Setup.msi" class="btn btn-secondary">
-          Download .MSI
-        </a>
+
+        <div class="download-card">
+          <div>
+            <div class="download-platform">Android</div>
+            <div class="download-meta">Android 8 or newer</div>
+          </div>
+          <a href="/downloads/ToDoz.apk" class="btn btn-primary">Download APK</a>
+        </div>
+
+        <div class="download-card">
+          <div>
+            <div class="download-platform">Linux</div>
+            <div class="download-meta">Ubuntu 24.04+, Debian 13+</div>
+          </div>
+          <a href="/downloads/ToDoz-amd64.deb" class="btn btn-primary">Download .deb</a>
+        </div>
+
+        <div class="download-card">
+          <div>
+            <div class="download-platform">Web</div>
+            <div class="download-meta">Any modern browser</div>
+          </div>
+          <a href="/app" class="btn btn-secondary">Open web app</a>
+        </div>
       </div>
 
-      <!-- Linux DEB -->
-      <div class="download-card">
-        <div>
-          <div class="download-platform">Linux Desktop</div>
-          <div class="download-meta">Ubuntu 24.04+ / Debian 13+ (64-bit)</div>
-          <p class="download-note">
-            A .deb package with an app-menu entry. Works offline, with optional sync to your own server. Time reminders appear as notifications, also when ToDoz is closed; location reminders are not available on Linux yet.
-          </p>
-          <p class="download-note"><a href="/help#install-linux" style="color: var(--accent-cyan); font-weight: 600;">How to install</a></p>
-        </div>
-        <a href="/downloads/ToDoz-amd64.deb" class="btn btn-secondary">
-          Download .DEB
-        </a>
-      </div>
+      <p class="download-more"><a href="/help#install-linux">How to install on Linux</a></p>
+    </section>
 
-      <!-- Android APK -->
-      <div class="download-card">
-        <div>
-          <div class="download-platform">Android Mobile</div>
-          <div class="download-meta">Android 8.0+ (ARM64 &amp; x86)</div>
-          <p class="download-note">
-            Full offline mobile application with optional sync to your own server, time and location reminders, a quick-add share sheet, and exact alarms.
-          </p>
-        </div>
-        <a href="/downloads/ToDoz.apk" class="btn btn-secondary">
-          Download .APK
-        </a>
+    <section id="connect" class="section">
+      <div id="do-i-need-a-server" class="note-box">
+        <h3>Do I need a server?</h3>
+        <p>No. ToDoz works fully on its own. A server is only for keeping your devices in step, and you run it yourself, so your tasks only go where you send them.</p>
+        <p>
+          <a href="/help#self-hosting">Set up a server</a> &nbsp;·&nbsp;
+          <a href="/help#device-pairing">Connect your apps</a> &nbsp;·&nbsp;
+          <a href="/help#connect-ai">Connect an AI assistant</a>
+        </p>
       </div>
-    </div>
-  </section>
+    </section>
+  </main>
 
-  <!-- Footer -->
   <footer class="footer">
     <div class="footer-inner">
       <div class="footer-legal">
-        Designed by Polla Fattah. Open source under MIT license.
+        Open source (MIT), made by Polla Fattah. Built around the ideas of <a href="https://sovereign.polla.dev/" target="_blank" rel="noopener noreferrer">sovereign software</a>.
       </div>
 
       <ul class="footer-nav">
-        <li><a href="/philosophy">Philosophy (PHILOSOPHY.md)</a></li>
-        <li><a href="/help">Docs &amp; Help</a></li>
-        <li><a href="/help#connect-ai">Connect an AI</a></li>
+        <li><a href="/help">Help</a></li>
         <li><a href="/privacy">Privacy</a></li>
-        <li><a href="/app">Web Client</a></li>
         <li><a href="https://github.com/polla-fattah/ToDoz" target="_blank" rel="noopener noreferrer">GitHub</a></li>
       </ul>
     </div>

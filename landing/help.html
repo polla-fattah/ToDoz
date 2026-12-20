@@ -3,368 +3,37 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ToDoz Documentation & User Guide — Self-Hosting, Sync & Features</title>
-  <meta name="description" content="Complete documentation and user guide for ToDoz: self-hosting your sync server, connecting devices, Google Calendar integration, Quick Add syntax, and smart filters.">
+  <title>ToDoz help</title>
+  <meta name="description" content="How to use ToDoz: Quick Add, repeating tasks, filters, the calendar, setting up sync and connecting an AI assistant.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=7">
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=8">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="48x48">
   <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
-  <style>
-    /* Docs & Help Custom Enhancements */
-    .docs-layout {
-      display: grid;
-      grid-template-columns: 280px 1fr;
-      gap: 3rem;
-      max-width: 1400px;
-      margin: 2rem auto 6rem;
-      padding: 0 2rem;
-    }
-
-    @media (max-width: 1024px) {
-      .docs-layout {
-        grid-template-columns: 1fr;
-      }
-      .docs-sidebar {
-        display: none;
-      }
-    }
-
-    .docs-sidebar {
-      position: sticky;
-      top: 6rem;
-      height: calc(100vh - 8rem);
-      overflow-y: auto;
-      padding-right: 1rem;
-    }
-
-    .docs-nav-group {
-      margin-bottom: 2rem;
-    }
-
-    .docs-nav-title {
-      font-size: 0.75rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: var(--accent-cyan);
-      margin-bottom: 0.8rem;
-    }
-
-    .docs-nav-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 0.4rem;
-    }
-
-    .docs-nav-link {
-      display: block;
-      padding: 0.45rem 0.75rem;
-      font-size: 0.9rem;
-      color: var(--text-secondary);
-      border-radius: var(--radius-sm);
-      transition: all 0.2s ease;
-      border-left: 2px solid transparent;
-    }
-
-    .docs-nav-link:hover, .docs-nav-link.active {
-      color: var(--text-primary);
-      background: var(--bg-surface);
-      border-left-color: var(--accent-cyan);
-    }
-
-    .docs-content {
-      min-width: 0;
-    }
-
-    .docs-section {
-      margin-bottom: 5rem;
-      scroll-margin-top: 6rem;
-    }
-
-    .docs-section-header {
-      margin-bottom: 1.5rem;
-      border-bottom: 1px solid var(--border-glass);
-      padding-bottom: 1rem;
-    }
-
-    .docs-section-title {
-      font-size: 2rem;
-      font-weight: 800;
-      color: var(--text-primary);
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .docs-section-desc {
-      font-size: 1.1rem;
-      color: var(--text-secondary);
-      margin-top: 0.5rem;
-      line-height: 1.6;
-    }
-
-    /* Tab switcher */
-    .tab-container {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-glass);
-      border-radius: var(--radius-md);
-      overflow: hidden;
-      margin: 1.5rem 0;
-    }
-
-    .tab-header {
-      display: flex;
-      background: rgba(10, 13, 20, 0.6);
-      border-bottom: 1px solid var(--border-glass);
-    }
-
-    .tab-btn {
-      padding: 0.85rem 1.4rem;
-      background: transparent;
-      border: none;
-      color: var(--text-secondary);
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      border-bottom: 2px solid transparent;
-      transition: all 0.2s ease;
-    }
-
-    .tab-btn.active {
-      color: var(--accent-cyan);
-      border-bottom-color: var(--accent-cyan);
-      background: rgba(6, 182, 212, 0.05);
-    }
-
-    .tab-body {
-      padding: 1.5rem;
-    }
-
-    .tab-pane {
-      display: none;
-    }
-
-    .tab-pane.active {
-      display: block;
-    }
-
-    /* Syntax Tables */
-    .syntax-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin: 1.5rem 0;
-      font-size: 0.92rem;
-      background: var(--bg-surface);
-      border-radius: var(--radius-md);
-      overflow: hidden;
-      border: 1px solid var(--border-glass);
-    }
-
-    .syntax-table th, .syntax-table td {
-      padding: 0.9rem 1.2rem;
-      text-align: left;
-      border-bottom: 1px solid var(--border-glass);
-    }
-
-    .syntax-table th {
-      background: rgba(10, 13, 20, 0.7);
-      color: var(--text-muted);
-      font-weight: 700;
-      text-transform: uppercase;
-      font-size: 0.75rem;
-      letter-spacing: 0.08em;
-    }
-
-    .syntax-table tr:last-child td {
-      border-bottom: none;
-    }
-
-    .syntax-table tr:hover td {
-      background: rgba(255, 255, 255, 0.02);
-    }
-
-    .code-tag {
-      font-family: var(--font-mono);
-      background: rgba(6, 182, 212, 0.12);
-      color: #38bdf8;
-      padding: 0.2rem 0.5rem;
-      border-radius: 4px;
-      font-size: 0.85rem;
-      display: inline-block;
-    }
-
-    /* Code Blocks */
-    .code-box {
-      position: relative;
-      background: #07090e;
-      border: 1px solid var(--border-glass);
-      border-radius: var(--radius-md);
-      padding: 1.2rem 1.4rem;
-      margin: 1.2rem 0;
-      font-family: var(--font-mono);
-      font-size: 0.88rem;
-      color: #e2e8f0;
-      overflow-x: auto;
-      line-height: 1.6;
-    }
-
-    .code-box pre {
-      margin: 0;
-    }
-
-    .copy-btn {
-      position: absolute;
-      top: 0.75rem;
-      right: 0.75rem;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid var(--border-glass);
-      color: var(--text-secondary);
-      padding: 0.35rem 0.75rem;
-      border-radius: 4px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-
-    .copy-btn:hover {
-      background: var(--accent-cyan);
-      color: #000;
-    }
-
-    /* Callout Boxes */
-    .callout {
-      padding: 1.2rem 1.5rem;
-      border-radius: var(--radius-md);
-      margin: 1.5rem 0;
-      display: flex;
-      gap: 1rem;
-      align-items: flex-start;
-      border: 1px solid transparent;
-    }
-
-    .callout-info {
-      background: rgba(6, 182, 212, 0.08);
-      border-color: rgba(6, 182, 212, 0.25);
-      color: #bae6fd;
-    }
-
-    .callout-success {
-      background: rgba(16, 185, 129, 0.08);
-      border-color: rgba(16, 185, 129, 0.25);
-      color: #a7f3d0;
-    }
-
-    .callout-warning {
-      background: rgba(245, 158, 11, 0.08);
-      border-color: rgba(245, 158, 11, 0.25);
-      color: #fde68a;
-    }
-
-    .callout-icon {
-      flex-shrink: 0;
-      font-size: 1.25rem;
-      line-height: 1;
-    }
-
-    /* Step Cards */
-    .step-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-glass);
-      border-radius: var(--radius-md);
-      padding: 1.5rem;
-      margin-bottom: 1.25rem;
-      display: flex;
-      gap: 1.25rem;
-      align-items: flex-start;
-    }
-
-    .step-num {
-      width: 36px;
-      height: 36px;
-      background: var(--gradient-brand);
-      border-radius: var(--radius-full);
-      color: #fff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 800;
-      font-size: 0.95rem;
-      flex-shrink: 0;
-    }
-
-    .step-body {
-      flex: 1;
-    }
-
-    .step-title {
-      font-size: 1.15rem;
-      font-weight: 700;
-      color: var(--text-primary);
-      margin-bottom: 0.4rem;
-    }
-
-    .step-text {
-      color: var(--text-secondary);
-      font-size: 0.95rem;
-      line-height: 1.6;
-    }
-
-    /* Connect an AI guide */
-    #connect-ai .step { background: var(--bg-surface); border: 1px solid var(--border-glass); border-radius: var(--radius-md); padding: 1.4rem 1.5rem; margin-bottom: 1.25rem; }
-    #connect-ai .step h3 { display: flex; align-items: center; gap: 0.75rem; font-size: 1.3rem; font-weight: 800; color: var(--text-primary); margin-bottom: 0.75rem; }
-    #connect-ai .num { flex: none; width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent-cyan); color: #000; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1rem; }
-    #connect-ai .step p, #connect-ai .step li { color: var(--text-secondary); line-height: 1.7; }
-    #connect-ai .step ol, #connect-ai .step ul { margin: 0.5rem 0 0.5rem 1.25rem; }
-    #connect-ai .step b, #connect-ai .step strong { color: var(--text-primary); }
-    #connect-ai .step code { font-family: var(--font-mono); font-size: 0.9em; }
-    #connect-ai .maker { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.75rem 0; }
-    #connect-ai .maker input { width: 100%; padding: 0.75rem 0.9rem; border-radius: var(--radius-sm); border: 1px solid var(--border-glass); background: #07090e; color: #e2e8f0; font-family: var(--font-mono); font-size: 0.9rem; }
-    #connect-ai .maker .out { font-family: var(--font-mono); font-size: 0.88rem; background: #07090e; color: #e2e8f0; border: 1px solid var(--border-glass); border-radius: var(--radius-sm); padding: 0.75rem 0.9rem; word-break: break-all; min-height: 2.6rem; }
-    #connect-ai .maker button { align-self: flex-start; padding: 0.55rem 1.1rem; border-radius: var(--radius-sm); border: 0; background: var(--accent-cyan); color: #000; font-weight: 700; cursor: pointer; }
-    #connect-ai .note { font-size: 0.92rem; color: var(--text-secondary); border-left: 3px solid var(--accent-cyan); padding-left: 0.9rem; margin: 0.9rem 0 0; }
-    #connect-ai details { margin-top: 0.6rem; }
-    #connect-ai summary { cursor: pointer; font-weight: 700; color: var(--text-primary); }
-  </style>
-</head>
+  </head>
 <body>
 
   <!-- Navigation -->
   <header class="navbar">
-    <a href="/" class="nav-brand">
-      <img src="/images/ToDoz-logo.svg" width="52" height="44" alt="ToDoz" class="brand-logo-img">
-      <span class="brand-badge">Docs</span>
+    <a href="/" class="nav-brand" aria-label="ToDoz home">
+      <img src="/images/ToDoz-logo.svg" width="47" height="40" alt="ToDoz" class="brand-logo-img">
     </a>
 
     <ul class="nav-links">
-      <li><a href="/" class="nav-link">Home</a></li>
-      <li><a href="/#features" class="nav-link">Features</a></li>
-      <li><a href="/philosophy" class="nav-link">Philosophy</a></li>
-      <li><a href="/#downloads" class="nav-link">Downloads</a></li>
-      <li><a href="/help" class="nav-link active" style="color: #f8fafc; font-weight: 700;">Docs &amp; Help</a></li>
-      <li><a href="#connect-ai" class="nav-link">Connect AI</a></li>
+      <li><a href="/#downloads" class="nav-link">Download</a></li>
+      <li><a href="/help" class="nav-link active">Help</a></li>
+      <li><a href="/help#connect-ai" class="nav-link">Connect an AI</a></li>
     </ul>
 
     <div class="nav-actions">
-      <a href="https://github.com/polla-fattah/ToDoz" target="_blank" rel="noopener noreferrer" class="btn-icon" aria-label="GitHub Repository" title="GitHub">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+      <a href="https://github.com/polla-fattah/ToDoz" target="_blank" rel="noopener noreferrer" class="btn-icon" aria-label="ToDoz on GitHub" title="GitHub">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
         </svg>
       </a>
-      <a href="/app" class="btn btn-primary">
-        Open Web App
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-          <polyline points="12 5 19 12 12 19"></polyline>
-        </svg>
-      </a>
+      <a href="/app" class="btn btn-primary">Open web app</a>
     </div>
   </header>
 
@@ -374,34 +43,34 @@
     <!-- Sidebar -->
     <aside class="docs-sidebar">
       <div class="docs-nav-group">
-        <div class="docs-nav-title">Syntax & Features</div>
+        <div class="docs-nav-title">Using ToDoz</div>
         <ul class="docs-nav-list">
-          <li><a href="#quick-add" class="docs-nav-link">Quick Add Syntax</a></li>
-          <li><a href="#repeats" class="docs-nav-link">Recurrence Engine</a></li>
-          <li><a href="#filters" class="docs-nav-link">Boolean Filters</a></li>
-          <li><a href="#calendar-view" class="docs-nav-link">Calendar & Time-Grid</a></li>
-          <li><a href="#location-reminders" class="docs-nav-link">Location Reminders</a></li>
+          <li><a href="#quick-add" class="docs-nav-link">Quick Add</a></li>
+          <li><a href="#repeats" class="docs-nav-link">Repeating tasks</a></li>
+          <li><a href="#filters" class="docs-nav-link">Filters</a></li>
+          <li><a href="#calendar-view" class="docs-nav-link">Calendar</a></li>
+          <li><a href="#location-reminders" class="docs-nav-link">Location reminders</a></li>
           <li><a href="#install-linux" class="docs-nav-link">Install on Linux</a></li>
         </ul>
       </div>
 
       <div class="docs-nav-group">
-        <div class="docs-nav-title">Self-Hosting</div>
+        <div class="docs-nav-title">Your own server</div>
         <ul class="docs-nav-list">
-          <li><a href="#self-hosting" class="docs-nav-link">Server Deployment</a></li>
-          <li><a href="#device-pairing" class="docs-nav-link">Device Pairing</a></li>
-          <li><a href="#server-cli" class="docs-nav-link">People: CLI and Admin Page</a></li>
+          <li><a href="#self-hosting" class="docs-nav-link">Set up a server</a></li>
+          <li><a href="#device-pairing" class="docs-nav-link">Connect your apps</a></li>
+          <li><a href="#server-cli" class="docs-nav-link">People and backups</a></li>
         </ul>
       </div>
 
       <div class="docs-nav-group">
-        <div class="docs-nav-title">Integrations</div>
+        <div class="docs-nav-title">Connections</div>
         <ul class="docs-nav-list">
-          <li><a href="#google-calendar" class="docs-nav-link">Google Calendar Sync</a></li>
-          <li><a href="#ical-feed" class="docs-nav-link">Live iCal Feed</a></li>
-          <li><a href="#webhooks-api" class="docs-nav-link">REST API & Webhooks</a></li>
-          <li><a href="#ai-assistants" class="docs-nav-link">AI Assistants (MCP)</a></li>
-          <li><a href="#connect-ai" class="docs-nav-link">Connect an AI: easy guide</a></li>
+          <li><a href="#google-calendar" class="docs-nav-link">Google Calendar</a></li>
+          <li><a href="#ical-feed" class="docs-nav-link">Calendar feed (iCal)</a></li>
+          <li><a href="#webhooks-api" class="docs-nav-link">REST API</a></li>
+          <li><a href="#ai-assistants" class="docs-nav-link">AI assistants (MCP)</a></li>
+          <li><a href="#connect-ai" class="docs-nav-link">Connect an AI</a></li>
         </ul>
       </div>
     </aside>
@@ -409,20 +78,13 @@
     <!-- Main Content -->
     <main class="docs-content">
 
-      <!-- Hero Header -->
-      <div style="margin-bottom: 3.5rem;">
-        <span class="hero-pill" style="margin-bottom: 1rem;">Complete Documentation</span>
-        <h1 style="font-size: 2.8rem; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 1rem;">
-          ToDoz User Guide & <span class="text-gradient">Self-Hosting Manual</span>
-        </h1>
-        <p style="font-size: 1.15rem; color: var(--text-secondary); max-width: 800px; line-height: 1.7;">
-          Everything you need to master ToDoz: deterministic natural-language parsing, Boolean filter queries, deploying your own sovereign sync server, and connecting Google Calendar.
-        </p>
+      <div class="docs-intro">
+        <h1>ToDoz help</h1>
+        <p>How to use ToDoz, and how to connect it to your own server and your AI assistant.</p>
       </div>
 
       <!-- Do I need a server? -->
-      <div class="callout callout-success" id="do-i-need-a-server" style="scroll-margin-top: 6rem; margin-top: -1.5rem; margin-bottom: 3.5rem;">
-        <div class="callout-icon">🖥️</div>
+      <div class="callout callout-success" id="do-i-need-a-server" style="scroll-margin-top: 1.5rem; margin-bottom: 3rem;">
         <div>
           <strong style="font-size: 1.1rem;">Do I need a server?</strong>
           <ul style="margin: 0.6rem 0 0 1.1rem; line-height: 1.7;">
@@ -438,26 +100,19 @@
       <section id="quick-add" class="docs-section">
         <div class="docs-section-header">
           <h2 class="docs-section-title">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-cyan);"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg>
-            Quick Add Syntax
+            Quick Add
           </h2>
           <p class="docs-section-desc">
-            Type natural one-line commands. ToDoz deterministically tokenizes recognized keywords in under 5ms, highlights them in real-time, and strips them cleanly from the final title.
+            Type a task in one line. ToDoz picks out the date, time, priority and project, and keeps the rest as the title.
           </p>
         </div>
 
-        <div class="callout callout-info">
-          <div class="callout-icon">💡</div>
-          <div>
-            <strong>Zero AI Latency:</strong> Unlike cloud tools that send your text to an LLM, ToDoz parses dates, repeats, priorities, and projects with a compiled deterministic lexer right on your device.
-          </div>
-        </div>
 
         <table class="syntax-table">
           <thead>
             <tr>
-              <th style="width: 35%;">Keyword / Pattern</th>
-              <th>Parsed Meaning</th>
+              <th style="width: 35%;">Type</th>
+              <th>Meaning</th>
               <th style="width: 30%;">Example</th>
             </tr>
           </thead>
@@ -520,19 +175,15 @@
       <section id="repeats" class="docs-section">
         <div class="docs-section-header">
           <h2 class="docs-section-title">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-purple);"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg>
-            Mathematical Recurrence Engine
+            Repeating tasks
           </h2>
-          <p class="docs-section-desc">
-            ToDoz supports standard schedules, multi-day recurring intervals, and completion-based rolling cycles.
-          </p>
         </div>
 
         <table class="syntax-table">
           <thead>
             <tr>
-              <th style="width: 35%;">Recurrence Command</th>
-              <th>Behavior & Scheduling Rule</th>
+              <th style="width: 35%;">Type</th>
+              <th>Meaning</th>
             </tr>
           </thead>
           <tbody>
@@ -559,7 +210,7 @@
             <tr>
               <td><span class="code-tag">every! 3 days</span> or <span class="code-tag">after 10 days</span></td>
               <td>
-                <strong>Completion-Relative Recurrence:</strong> Next due date is calculated strictly from the day you complete it, never piling up overdue backlog.
+                <strong>Counted from completion:</strong> the next due date is is worked out from the day you finish it, so overdue copies never pile up.
               </td>
             </tr>
             <tr>
@@ -574,31 +225,30 @@
       <section id="filters" class="docs-section">
         <div class="docs-section-header">
           <h2 class="docs-section-title">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-indigo);"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
-            Boolean Filters & Smart Views
+            Filters
           </h2>
           <p class="docs-section-desc">
-            Create high-powered custom views using Boolean operators: <code>&</code> (AND), <code>|</code> (OR), <code>!</code> (NOT), and parentheses.
+            Combine terms with <code>&amp;</code> (and), <code>|</code> (or), <code>!</code> (not) and parentheses.
           </p>
         </div>
 
         <div class="code-box">
           <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-          <pre><code># Priority Work for Today or Overdue
+          <pre><code># Priority work for today or overdue
 (today | overdue) & #Research & p1
 
-# High Priority Tasks Not in Inbox
+# High priority tasks not in the Inbox
 !#inbox & (p1 | p2) & !subtask
 
-# Multi-List Split View (Comma separated)
+# Several lists in one view (comma separated)
 p1 & overdue, p4 & today, #Personal & 7 days</code></pre>
         </div>
 
         <table class="syntax-table">
           <thead>
             <tr>
-              <th style="width: 25%;">Filter Term</th>
-              <th>Description</th>
+              <th style="width: 25%;">Type</th>
+              <th>Meaning</th>
               <th style="width: 35%;">Example</th>
             </tr>
           </thead>
@@ -641,48 +291,44 @@ p1 & overdue, p4 & today, #Personal & 7 days</code></pre>
       <section id="calendar-view" class="docs-section">
         <div class="docs-section-header">
           <h2 class="docs-section-title">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-blue);"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-            Calendar Views & Time-Grid
+            Calendar
           </h2>
-          <p class="docs-section-desc">
-            ToDoz features a responsive Google Calendar–style time grid rendered in four intuitive modes: Day, 3 Days, Week, and Month.
-          </p>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.5rem; margin: 1.5rem 0;">
-          <div class="card" style="padding: 1.5rem;">
-            <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--accent-cyan);">🖱️ Drag & Drop Scheduling</h3>
-            <p style="font-size: 0.9rem; color: var(--text-secondary);">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin: 1.5rem 0;">
+          <div class="card" style="padding: 1.25rem 1.5rem;">
+            <h3 style="margin-bottom: 0.4rem;">Drag and drop</h3>
+            <p style="font-size: 0.95rem; margin: 0;">
               Drag any task block to another hour or another day. On touch screens, long-press to pick up and drop.
             </p>
           </div>
-          <div class="card" style="padding: 1.5rem;">
-            <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--accent-purple);">↔️ Bottom-Edge Duration</h3>
-            <p style="font-size: 0.9rem; color: var(--text-secondary);">
+          <div class="card" style="padding: 1.25rem 1.5rem;">
+            <h3 style="margin-bottom: 0.4rem;">Change the length</h3>
+            <p style="font-size: 0.95rem; margin: 0;">
               Grab the bottom border of any task block and drag downward to expand duration in 15-minute increments.
             </p>
           </div>
-          <div class="card" style="padding: 1.5rem;">
-            <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--accent-blue);">➕ Tap to Add</h3>
-            <p style="font-size: 0.9rem; color: var(--text-secondary);">
+          <div class="card" style="padding: 1.25rem 1.5rem;">
+            <h3 style="margin-bottom: 0.4rem;">Tap to add</h3>
+            <p style="font-size: 0.95rem; margin: 0;">
               Tap or click an empty slot to add a task at that day and time. The all-day row at the top holds tasks that have a date but no time.
             </p>
           </div>
-          <div class="card" style="padding: 1.5rem;">
-            <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--accent-purple);">🔁 Repeats on Later Days</h3>
-            <p style="font-size: 0.9rem; color: var(--text-secondary);">
+          <div class="card" style="padding: 1.25rem 1.5rem;">
+            <h3 style="margin-bottom: 0.4rem;">Repeats on later days</h3>
+            <p style="font-size: 0.95rem; margin: 0;">
               A repeating task also shows, faded and with a repeat mark, on each later day in view. Tap it to open the task; move the task itself to change it. Hourly repeats and repeats counted from completion are not spread out.
             </p>
           </div>
-          <div class="card" style="padding: 1.5rem;">
-            <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--accent-cyan);">📜 Scrolls While You Drag</h3>
-            <p style="font-size: 0.9rem; color: var(--text-secondary);">
+          <div class="card" style="padding: 1.25rem 1.5rem;">
+            <h3 style="margin-bottom: 0.4rem;">Scrolls as you drag</h3>
+            <p style="font-size: 0.95rem; margin: 0;">
               Hold a task near the top or bottom of the hours and the grid scrolls by itself, so you can take it to a time that is off the screen.
             </p>
           </div>
-          <div class="card" style="padding: 1.5rem;">
-            <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--accent-emerald);">⌨️ Hotkey Navigation</h3>
-            <p style="font-size: 0.9rem; color: var(--text-secondary);">
+          <div class="card" style="padding: 1.25rem 1.5rem;">
+            <h3 style="margin-bottom: 0.4rem;">Keyboard shortcuts</h3>
+            <p style="font-size: 0.95rem; margin: 0;">
               Press <kbd>D</kbd> for Day, <kbd>3</kbd> for 3 Days, <kbd>W</kbd> for Week, <kbd>M</kbd> for Month, and <kbd>G</kbd> then <kbd>C</kbd> to open Calendar.
             </p>
           </div>
@@ -693,30 +339,29 @@ p1 & overdue, p4 & today, #Personal & 7 days</code></pre>
       <section id="location-reminders" class="docs-section">
         <div class="docs-section-header">
           <h2 class="docs-section-title">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-blue);"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-            Location Reminders
+            Location reminders
           </h2>
           <p class="docs-section-desc">
             A reminder that fires at a place instead of a time: “when I get to work, talk to Sam”. Set up on the task page, shown by your Android phone.
           </p>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.5rem; margin: 1.5rem 0;">
-          <div class="card" style="padding: 1.5rem;">
-            <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--accent-cyan);">📍 1. Save a place</h3>
-            <p style="font-size: 0.9rem; color: var(--text-secondary);">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin: 1.5rem 0;">
+          <div class="card" style="padding: 1.25rem 1.5rem;">
+            <h3 style="margin-bottom: 0.4rem;">1. Save a place</h3>
+            <p style="font-size: 0.95rem; margin: 0;">
               Settings, then Places, then Add place (or choose <strong>Location</strong> on a task and then <strong>New place</strong>). Tap the map, press <em>Use my current location</em>, or type the coordinates, and choose how close counts as being there (100 m to 1 km). Pick the middle of the building, not the street.
             </p>
           </div>
-          <div class="card" style="padding: 1.5rem;">
-            <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--accent-purple);">✅ 2. Add it to a task</h3>
-            <p style="font-size: 0.9rem; color: var(--text-secondary);">
+          <div class="card" style="padding: 1.25rem 1.5rem;">
+            <h3 style="margin-bottom: 0.4rem;">2. Add it to a task</h3>
+            <p style="font-size: 0.95rem; margin: 0;">
               On the task page choose <strong>Location</strong>, then <em>When I arrive</em> or <em>When I leave</em>, then the place. A task can have several places, and a place can serve several tasks.
             </p>
           </div>
-          <div class="card" style="padding: 1.5rem;">
-            <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--accent-emerald);">🔔 3. Get the reminder</h3>
-            <p style="font-size: 0.9rem; color: var(--text-secondary);">
+          <div class="card" style="padding: 1.25rem 1.5rem;">
+            <h3 style="margin-bottom: 0.4rem;">3. Get the reminder</h3>
+            <p style="font-size: 0.95rem; margin: 0;">
               Android watches the place itself, so it works while ToDoz is closed. You get “<em>Talk to Sam</em> — You arrived at Work”; a tap opens the task. Use <em>Send a test reminder</em> in Places to see what it looks like.
             </p>
           </div>
@@ -737,12 +382,8 @@ p1 & overdue, p4 & today, #Personal & 7 days</code></pre>
       <section id="install-linux" class="docs-section">
         <div class="docs-section-header">
           <h2 class="docs-section-title">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-emerald);"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
             Install on Linux
           </h2>
-          <p class="docs-section-desc">
-            The desktop app for Ubuntu and other Debian-based systems. It works fully offline; sync to your own server is optional.
-          </p>
         </div>
 
         <div class="step-card">
@@ -771,7 +412,7 @@ p1 & overdue, p4 & today, #Personal & 7 days</code></pre>
           <div class="step-num">3</div>
           <div class="step-body">
             <div class="step-title">Open ToDoz</div>
-            <div class="step-text">Find <strong>ToDoz</strong> in your app menu, or type <code>todoz</code> in a terminal. To sync, open <strong>Settings &rarr; Sync</strong> and follow <a href="#device-pairing" style="color: var(--accent-cyan); font-weight: 600;">Connecting Apps to Your Server</a>.</div>
+            <div class="step-text">Find <strong>ToDoz</strong> in your app menu, or type <code>todoz</code> in a terminal. To sync, open <strong>Settings &rarr; Sync</strong> and follow <a href="#device-pairing" style="color: var(--accent-cyan); font-weight: 600;">Connect your apps</a>.</div>
           </div>
         </div>
 
@@ -791,18 +432,17 @@ p1 & overdue, p4 & today, #Personal & 7 days</code></pre>
       <section id="self-hosting" class="docs-section">
         <div class="docs-section-header">
           <h2 class="docs-section-title">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-emerald);"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
-            Self-Hosting Your Sync Server
+            Set up a server
           </h2>
           <p class="docs-section-desc">
-            Deploy your private ToDoz sync hub in minutes. Self-healing with Docker Compose, automated TLS certificates via Caddy, and zero data telemetry.
+            Run your own sync server with Docker Compose, or directly on Ubuntu or Debian.
           </p>
         </div>
 
         <div class="tab-container">
           <div class="tab-header">
-            <button class="tab-btn active" onclick="switchTab(this, 'tab-docker')">🐳 Docker Compose (Recommended)</button>
-            <button class="tab-btn" onclick="switchTab(this, 'tab-baremetal')">🐧 Bare-Metal Ubuntu / Debian</button>
+            <button class="tab-btn active" onclick="switchTab(this, 'tab-docker')">Docker Compose (recommended)</button>
+            <button class="tab-btn" onclick="switchTab(this, 'tab-baremetal')">Ubuntu or Debian, without Docker</button>
           </div>
           <div class="tab-body">
             
@@ -815,7 +455,7 @@ p1 & overdue, p4 & today, #Personal & 7 days</code></pre>
               <div class="step-card">
                 <div class="step-num">1</div>
                 <div class="step-body">
-                  <div class="step-title">Clone Repository & Configure Environment</div>
+                  <div class="step-title">Download ToDoz and set your address</div>
                   <div class="step-text">Point your domain (e.g. <code>todoz.yourdomain.com</code>) to your server's IP address.</div>
                   <div class="code-box">
                     <button class="copy-btn" onclick="copyCode(this)">Copy</button>
@@ -834,7 +474,7 @@ EOF</code></pre>
               <div class="step-card">
                 <div class="step-num">2</div>
                 <div class="step-body">
-                  <div class="step-title">Launch with Docker Compose</div>
+                  <div class="step-title">Start it</div>
                   <div class="step-text">Starts the backend sync container and Caddy reverse proxy with auto-restart on boot.</div>
                   <div class="code-box">
                     <button class="copy-btn" onclick="copyCode(this)">Copy</button>
@@ -846,7 +486,7 @@ EOF</code></pre>
               <div class="step-card">
                 <div class="step-num">3</div>
                 <div class="step-body">
-                  <div class="step-title">Create User & Generate Device Invite Code</div>
+                  <div class="step-title">Add yourself and get a pairing code</div>
                   <div class="step-text">Run the embedded CLI tool inside the running container:</div>
                   <div class="code-box">
                     <button class="copy-btn" onclick="copyCode(this)">Copy</button>
@@ -886,21 +526,17 @@ $TF invite "YourName"</code></pre>
       <section id="device-pairing" class="docs-section">
         <div class="docs-section-header">
           <h2 class="docs-section-title">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-cyan);"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
-            Connecting Apps to Your Server
+            Connect your apps
           </h2>
-          <p class="docs-section-desc">
-            Pair Windows, Linux, Android, and Web Browser clients with zero password leakage.
-          </p>
         </div>
 
         <div class="step-card">
           <div class="step-num">A</div>
           <div class="step-body">
-            <div class="step-title">Windows, Linux & Android App Pairing</div>
+            <div class="step-title">Windows, Linux and Android</div>
             <div class="step-text">
               1. Open <strong>ToDoz</strong> on your device.<br>
-              2. Go to <strong>Settings</strong> $\rightarrow$ <strong>Sync</strong>.<br>
+              2. Go to <strong>Settings</strong> &rarr; <strong>Sync</strong>.<br>
               3. Enter your server URL (e.g. <code>https://todoz.example.com</code> or your own self-hosted domain). It is the address you open the web app from; on the People page of the web app, the admin sees it with a Copy button.<br>
               4. Enter the one-time code (e.g. <code>ABCD-2345</code>) generated by <code>invite &lt;name&gt;</code>.<br>
               5. Enter a device name (e.g. <em>"Laptop"</em> or <em>"Pixel Phone"</em>).<br>
@@ -912,10 +548,10 @@ $TF invite "YourName"</code></pre>
         <div class="step-card">
           <div class="step-num">B</div>
           <div class="step-body">
-            <div class="step-title">Web Browser Pairing</div>
+            <div class="step-title">Web browser</div>
             <div class="step-text">
               1. Navigate to <code>https://todoz.example.com/app</code> in your web browser.<br>
-              2. Enter the one-time code from the server admin or generated in your ToDoz app under <strong>Settings $\rightarrow$ Sync</strong>.<br>
+              2. Enter the one-time code from the server admin or generated in your ToDoz app under <strong>Settings &rarr; Sync</strong>.<br>
               3. The web app instantly signs in and caches nothing locally for maximum privacy.
             </div>
           </div>
@@ -926,11 +562,10 @@ $TF invite "YourName"</code></pre>
       <section id="server-cli" class="docs-section">
         <div class="docs-section-header">
           <h2 class="docs-section-title">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-cyan);"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-            Managing People: Command Line and Admin Page
+            People and backups
           </h2>
           <p class="docs-section-desc">
-            For people who run their own server. There are no passwords: you add people with the server tool or the admin page in your browser, and each device joins with a one-time code.
+            There are no passwords. You add people with the server tool or the admin page, and each device joins with a one-time code.
           </p>
         </div>
 
@@ -1009,36 +644,32 @@ $TF invite "YourName"</code></pre>
       <section id="google-calendar" class="docs-section">
         <div class="docs-section-header">
           <h2 class="docs-section-title">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-amber);"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path></svg>
-            Google Calendar Sync Guide
+            Google Calendar
           </h2>
-          <p class="docs-section-desc">
-            Keep your schedule synchronized with Google Calendar across all your personal devices.
-          </p>
         </div>
 
         <div class="tab-container" id="ical-feed">
           <div class="tab-header">
-            <button class="tab-btn active" onclick="switchTab(this, 'tab-ical')">⚡ Method 1: Instant iCal Feed (Fastest — 30 sec)</button>
-            <button class="tab-btn" onclick="switchTab(this, 'tab-oauth')">🔄 Method 2: Two-Way Google OAuth Sync</button>
+            <button class="tab-btn active" onclick="switchTab(this, 'tab-ical')">Calendar feed (quickest)</button>
+            <button class="tab-btn" onclick="switchTab(this, 'tab-oauth')">Two-way Google sync</button>
           </div>
           <div class="tab-body">
             
             <!-- iCal Feed Tab -->
             <div id="tab-ical" class="tab-pane active">
               <div class="callout callout-success">
-                <div class="callout-icon">✅</div>
+                
                 <div>
-                  <strong>No Google Cloud setup required!</strong> Works immediately with any calendar app (Google Calendar, Apple Calendar, Outlook).
+                  <strong>No Google setup needed.</strong> Works with any calendar app: Google Calendar, Apple Calendar, Outlook.
                 </div>
               </div>
 
               <div class="step-card">
                 <div class="step-num">1</div>
                 <div class="step-body">
-                  <div class="step-title">Generate your private iCal Feed URL</div>
+                  <div class="step-title">Get your private address</div>
                   <div class="step-text">
-                    In the ToDoz app (or web at <code>/app</code>), open <strong>Settings</strong> $\rightarrow$ <strong>Calendar and integrations</strong> $\rightarrow$ <strong>Calendar feed (iCal)</strong>. Turn it on and copy your unique address:
+                    In the ToDoz app (or web at <code>/app</code>), open <strong>Settings</strong> &rarr; <strong>Calendar and integrations</strong> &rarr; <strong>Calendar feed (iCal)</strong>. Turn it on and copy your unique address:
                   </div>
                   <div class="code-box">
                     <pre><code>https://todoz.example.com/ical/&lt;your-private-token&gt;.ics</code></pre>
@@ -1049,10 +680,10 @@ $TF invite "YourName"</code></pre>
               <div class="step-card">
                 <div class="step-num">2</div>
                 <div class="step-body">
-                  <div class="step-title">Subscribe in Google Calendar</div>
+                  <div class="step-title">Add it in Google Calendar</div>
                   <div class="step-text">
                     1. Open <a href="https://calendar.google.com" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); text-decoration: underline;">Google Calendar</a> in your web browser.<br>
-                    2. In the left sidebar, click the <strong>$+$</strong> sign next to <strong>"Other calendars"</strong>.<br>
+                    2. In the left sidebar, click the <strong>+</strong> sign next to <strong>"Other calendars"</strong>.<br>
                     3. Select <strong>"From URL"</strong>.<br>
                     4. Paste your <code>https://todoz.example.com/ical/...ics</code> URL and click <strong>Add calendar</strong>.<br>
                     5. Google will now automatically display all your ToDoz tasks with dates and durations.
@@ -1070,12 +701,12 @@ $TF invite "YourName"</code></pre>
               <div class="step-card">
                 <div class="step-num">1</div>
                 <div class="step-body">
-                  <div class="step-title">Create Google Cloud OAuth Credentials</div>
+                  <div class="step-title">Create Google credentials</div>
                   <div class="step-text">
                     1. Go to <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); text-decoration: underline;">Google Cloud Console</a> and create a project named <strong>ToDoz</strong>.<br>
-                    2. Navigate to <strong>APIs & Services $\rightarrow$ Library</strong>, search for <strong>Google Calendar API</strong> and click <strong>Enable</strong>.<br>
+                    2. Navigate to <strong>APIs & Services &rarr; Library</strong>, search for <strong>Google Calendar API</strong> and click <strong>Enable</strong>.<br>
                     3. Under <strong>OAuth consent screen</strong>, select <strong>External</strong>, set app name to <code>ToDoz</code>, and add your Google account under <strong>Test Users</strong>.<br>
-                    4. Go to <strong>Credentials $\rightarrow$ Create Credentials $\rightarrow$ OAuth client ID</strong>.<br>
+                    4. Go to <strong>Credentials &rarr; Create Credentials &rarr; OAuth client ID</strong>.<br>
                     5. Select <strong>Web application</strong>.<br>
                     6. Under <strong>Authorized redirect URIs</strong>, add your server's callback address:
                   </div>
@@ -1092,7 +723,7 @@ $TF invite "YourName"</code></pre>
               <div class="step-card">
                 <div class="step-num">2</div>
                 <div class="step-body">
-                  <div class="step-title">Configure Credentials in Server .env</div>
+                  <div class="step-title">Add them to your server</div>
                   <div class="step-text">On your server, edit <code>/opt/todoz/server/deploy/.env</code>:</div>
                   <div class="code-box">
                     <button class="copy-btn" onclick="copyCode(this)">Copy</button>
@@ -1110,9 +741,9 @@ GOOGLE_CLIENT_SECRET=your-client-secret</code></pre>
               <div class="step-card">
                 <div class="step-num">3</div>
                 <div class="step-body">
-                  <div class="step-title">Connect in the ToDoz App</div>
+                  <div class="step-title">Connect in the app</div>
                   <div class="step-text">
-                    Open the app $\rightarrow$ <strong>Settings</strong> $\rightarrow$ <strong>Calendar and integrations</strong> $\rightarrow$ <strong>Google Calendar</strong> $\rightarrow$ tap <strong>Connect</strong>.<br>
+                    Open the app &rarr; <strong>Settings</strong> &rarr; <strong>Calendar and integrations</strong> &rarr; <strong>Google Calendar</strong> &rarr; tap <strong>Connect</strong>.<br>
                     Sign in with your Google account. A dedicated <em>ToDoz</em> calendar will be created automatically in your Google account!
                   </div>
                 </div>
@@ -1128,16 +759,12 @@ GOOGLE_CLIENT_SECRET=your-client-secret</code></pre>
       <section id="webhooks-api" class="docs-section">
         <div class="docs-section-header">
           <h2 class="docs-section-title">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-rose);"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
-            REST API & Inbound Webhooks
+            REST API
           </h2>
-          <p class="docs-section-desc">
-            Integrate ToDoz with external automation tools (cURL, Python scripts, Raycast, GitHub Actions, Home Assistant).
-          </p>
         </div>
 
         <p style="color: var(--text-secondary); margin-bottom: 1rem;">
-          Generate an API token in <strong>Settings $\rightarrow$ Calendar and integrations $\rightarrow$ API access</strong>, then send authenticated REST requests:
+          Generate an API token in <strong>Settings &rarr; Calendar and integrations &rarr; API access</strong>, then send authenticated REST requests:
         </p>
 
         <div class="code-box">
@@ -1203,7 +830,7 @@ https://todoz.example.com/mcp/tf_YOUR_TOKEN    (token inside the address)</code>
       <!-- Connect an AI: the easy guide -->
       <section id="connect-ai" class="docs-section">
         <div class="docs-section-header">
-          <h2 class="docs-section-title">Connect an AI: the easy guide</h2>
+          <h2 class="docs-section-title">Connect an AI</h2>
           <p class="docs-section-desc">Tell Claude, ChatGPT or Gemini "add a task: call the dentist tomorrow 10am" and it lands in ToDoz on all your devices. It takes about five minutes, once.</p>
         </div>
 
@@ -1211,7 +838,7 @@ https://todoz.example.com/mcp/tf_YOUR_TOKEN    (token inside the address)</code>
           <p style="margin:0"><b>Before you start:</b> an AI assistant reaches ToDoz through <b>your sync server</b>, so you need two things first: a ToDoz server (<a href="#server-cli">set one up</a>) and at least one device or browser <a href="#device-pairing">paired with it</a>. The key in step 1 is made on a paired device. If <b>Settings &rarr; Calendar and integrations</b> only says &ldquo;Set up sync first&rdquo;, that device is not paired yet: pair it using <a href="#device-pairing">the pairing steps</a>, then come back. Any one paired device is enough; the key belongs to your account, not to the device.</p>
         </div>
         <div class="step">
-          <h3><span class="num">&#9733;</span> The easy way: inside ToDoz</h3>
+          <h3>The easy way: inside ToDoz</h3>
           <ol>
             <li>Open ToDoz and go to <b>Settings</b> &rarr; <b>Calendar and integrations</b>.</li>
             <li>At the top, under <b>Connect an AI assistant</b>, tap <b>Claude</b>, <b>Gemini</b> or <b>ChatGPT</b>.</li>
@@ -1312,8 +939,17 @@ https://todoz.example.com/mcp/tf_YOUR_TOKEN    (token inside the address)</code>
 
   <!-- Footer -->
   <footer class="footer">
-    <div class="footer-bottom">
-      <p>© 2026 ToDoz Project. Designed by <a href="https://polla.dev" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); font-weight: 600;">Polla Fattah</a>. Sovereign, Offline-First, and Open Source under MIT. <a href="/privacy" style="color: var(--accent-cyan); font-weight: 600;">Privacy</a></p>
+    <div class="footer-inner">
+      <div class="footer-legal">
+        Open source (MIT), made by <a href="https://polla.dev" target="_blank" rel="noopener noreferrer">Polla Fattah</a>.
+      </div>
+
+      <ul class="footer-nav">
+        <li><a href="/">Home</a></li>
+        <li><a href="/help">Help</a></li>
+        <li><a href="/privacy">Privacy</a></li>
+        <li><a href="https://github.com/polla-fattah/ToDoz" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+      </ul>
     </div>
   </footer>
 
