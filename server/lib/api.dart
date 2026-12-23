@@ -108,7 +108,8 @@ Handler buildApi(
   String clientIp(Request r) {
     if (config.trustProxy) {
       final fwd = r.headers['x-forwarded-for'];
-      if (fwd != null && fwd.isNotEmpty) return fwd.split(',').first.trim();
+      // The last entry is the one our own proxy wrote; anything before it is whatever the caller sent.
+      if (fwd != null && fwd.isNotEmpty) return fwd.split(',').last.trim();
     }
     final info = r.context['shelf.io.connection_info'];
     return info is HttpConnectionInfo ? info.remoteAddress.address : 'unknown';

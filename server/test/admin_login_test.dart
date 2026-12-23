@@ -168,6 +168,13 @@ void main() {
       expect((await login('alice@example.com', password, ip: '3.0.0.1')).status, 200);
     });
 
+    test('the address counted is the one the proxy added last, not one the caller typed in front of it', () async {
+      for (var i = 0; i < 5; i++) {
+        expect((await login('guess$i@example.com', password, ip: '10.0.0.$i, 9.9.9.9')).status, 401);
+      }
+      expect((await login('alice@example.com', password, ip: '10.0.0.99, 9.9.9.9')).status, 429);
+    });
+
     test('many tries at the same moment cannot outrun the lock', () async {
       final all = await Future.wait([for (var i = 0; i < 12; i++) login('alice@example.com', 'wrong $i', ip: '4.0.0.$i')]);
       expect(all.where((r) => r.status == 401).length, lessThanOrEqualTo(5));

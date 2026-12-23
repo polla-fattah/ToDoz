@@ -135,6 +135,7 @@ It asks for the password twice without showing it (12 characters or more; let a 
 * Five wrong tries lock that email, and that caller address, for 15 minutes. Anyone who knows the email can therefore lock you out for a while; a pairing code from `./deploy.sh invite` still works. Restarting the server clears the lock.
 * The password is stored as a salted argon2id hash, which is included in database backups.
 * `serve --no-web` switches the page off together with `/app`.
+* "Caller address" means the visitor's own. Behind Cloudflare, `server/deploy/Caddyfile` takes it from `Cf-Connecting-Ip`, believed only from Cloudflare's published ranges (listed there; update them if Cloudflare changes them), and passes it to the server. The same address limits pairing codes and appears in the server's log. With a different proxy in front, have it put the visitor's address last in `X-Forwarded-For`.
 
 ### Step 3 (optional): AI Assistants
 
