@@ -31,6 +31,17 @@ Response webIndexResponse() => Response.ok(
       },
     );
 
+/// The users-admin page: `/admin`. Its scripts and styles are served with the web app's, from `/app/assets/`.
+Response webAdminResponse() => Response.ok(
+      _bytes('admin.html'),
+      headers: {
+        'content-type': webAssets['admin.html']!.type,
+        'cache-control': 'no-store',
+        'content-security-policy': webContentSecurityPolicy,
+        'x-frame-options': 'DENY',
+      },
+    );
+
 /// A file of the page: `/app/assets/<name>`. Their names carry a hash of their content, so they can be kept forever.
 Response webAssetResponse(String name) {
   final path = 'assets/$name';

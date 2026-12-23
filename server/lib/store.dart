@@ -15,6 +15,10 @@ import 'shares.dart';
 
 const pairingCodeTtl = Duration(minutes: 10);
 
+/// A sign-in at /admin ends after this long without use, and after this long whatever happens.
+const adminSessionIdle = Duration(minutes: 30);
+const adminSessionMax = Duration(hours: 8);
+
 class Account {
   Account(this.id, this.name);
   final String id;
@@ -275,6 +279,25 @@ class Store {
         PRAGMA user_version = 5;
       ''');
     }
+    if (version < 6) {
+      // The users-admin page at /admin: an email and password for some admins, and who is signed in there. Kept apart
+      // from people's accounts, devices and tokens, none of which change.
+      db.execute('''
+        CREATE TABLE admin_logins (
+          user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          password_hash TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE admin_sessions (
+          token_hash TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          created_at INTEGER NOT NULL,
+          last_used INTEGER NOT NULL
+        );
+        PRAGMA user_version = 6;
+      ''');
+    }
   }
 
   /// Runs [body] as one all-or-nothing step. Steps can be nested.
@@ -368,11 +391,74 @@ class Store {
     return r.isNotEmpty && r.first['is_admin'] == 1;
   }
 
-  /// Makes a person an admin, or takes that away. Returns false if there is no such person.
+  /// Makes a person an admin, or takes that away. Returns false if there is no such person. Taking it away also
+  /// removes their password sign-in for /admin, so it cannot come back by itself later.
   bool setAdmin(String userId, bool admin) {
     db.execute('UPDATE users SET is_admin = ? WHERE id = ?', [admin ? 1 : 0, userId]);
-    return db.updatedRows > 0;
+    final found = db.updatedRows > 0;
+    if (!admin) removeAdminLogin(userId);
+    return found;
   }
+
+  // --- the users-admin page at /admin: email and password, then a short session ---
+
+  /// Sets (or replaces) the email and password hash [userId] signs in to /admin with, and ends their sessions there.
+  /// Only the server's command line calls this.
+  void setAdminLogin(String userId, String email, String passwordHash) {
+    final e = email.trim().toLowerCase();
+    if (e.length > 254 || !RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(e)) throw ArgumentError('"$email" is not an email address');
+    transaction(() {
+      final other = db.select('SELECT 1 FROM admin_logins WHERE email = ? AND user_id <> ?', [e, userId]);
+      if (other.isNotEmpty) throw ArgumentError('Somebody else already signs in with $e');
+      db.execute('INSERT OR REPLACE INTO admin_logins(user_id, email, password_hash, updated_at) VALUES (?, ?, ?, ?)', [userId, e, passwordHash, _nowSec]);
+      db.execute('DELETE FROM admin_sessions WHERE user_id = ?', [userId]);
+    });
+  }
+
+  /// Who signs in with [email], or null if nobody does or they are not an admin.
+  ({String userId, String name, String email, String passwordHash})? adminLogin(String email) {
+    final r = db.select(
+      'SELECT l.user_id, u.name, l.email, l.password_hash FROM admin_logins l JOIN users u ON u.id = l.user_id WHERE l.email = ? AND u.is_admin = 1',
+      [email.trim()],
+    );
+    if (r.isEmpty) return null;
+    return (userId: r.first['user_id'] as String, name: r.first['name'] as String, email: r.first['email'] as String, passwordHash: r.first['password_hash'] as String);
+  }
+
+  String? adminEmail(String userId) {
+    final r = db.select('SELECT email FROM admin_logins WHERE user_id = ?', [userId]);
+    return r.isEmpty ? null : r.first['email'] as String;
+  }
+
+  void removeAdminLogin(String userId) {
+    db.execute('DELETE FROM admin_logins WHERE user_id = ?', [userId]);
+    db.execute('DELETE FROM admin_sessions WHERE user_id = ?', [userId]);
+  }
+
+  /// Starts a session for someone who has just given the password [passwordHash] stands for. Returns null if that
+  /// password was changed or removed while it was being checked. Only the token's hash is kept.
+  String? createAdminSession(String userId, String passwordHash) {
+    if (db.select('SELECT 1 FROM admin_logins WHERE user_id = ? AND password_hash = ?', [userId, passwordHash]).isEmpty) return null;
+    db.execute('DELETE FROM admin_sessions WHERE created_at <= ?', [_nowSec - adminSessionMax.inSeconds]);
+    final token = _newToken();
+    db.execute('INSERT INTO admin_sessions(token_hash, user_id, created_at, last_used) VALUES (?, ?, ?, ?)', [hash(token), userId, _nowSec, _nowSec]);
+    return token;
+  }
+
+  /// Who [token] is signed in as, if the session is still good and they are still an admin. Using it keeps it alive.
+  ({String userId, String name, String email})? adminSession(String token) {
+    if (token.isEmpty || token.length > 200) return null;
+    final r = db.select(
+      'SELECT s.user_id, u.name, l.email FROM admin_sessions s JOIN users u ON u.id = s.user_id JOIN admin_logins l ON l.user_id = s.user_id '
+      'WHERE s.token_hash = ? AND u.is_admin = 1 AND s.created_at > ? AND s.last_used > ?',
+      [hash(token), _nowSec - adminSessionMax.inSeconds, _nowSec - adminSessionIdle.inSeconds],
+    );
+    if (r.isEmpty) return null;
+    db.execute('UPDATE admin_sessions SET last_used = ? WHERE token_hash = ?', [_nowSec, hash(token)]);
+    return (userId: r.first['user_id'] as String, name: r.first['name'] as String, email: r.first['email'] as String);
+  }
+
+  void endAdminSession(String token) => db.execute('DELETE FROM admin_sessions WHERE token_hash = ?', [hash(token)]);
 
   /// Everyone, with the facts the People page shows (no task data: the caller adds counts and storage).
   List<Map<String, Object?>> listPeople() => [
@@ -411,6 +497,7 @@ class Store {
     db.execute('UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [_nowSec, userId]);
     final tokens = db.updatedRows;
     db.execute('DELETE FROM invites WHERE user_id = ? AND used_at IS NULL', [userId]);
+    db.execute('DELETE FROM admin_sessions WHERE user_id = ?', [userId]);
     return (devices: devices, tokens: tokens);
   }
 

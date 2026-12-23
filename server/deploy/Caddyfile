@@ -30,6 +30,15 @@ http://{$TASKFLOW_DOMAIN}, https://{$TASKFLOW_DOMAIN} {
 		}
 	}
 
+	# The users-admin page (email and password). It keeps the server's own strict content policy: nothing from
+	# another site, analytics included, runs on a page where a password is typed.
+	handle /admin* {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy taskflow:8080
+	}
+
 	handle /v1/* {
 		request_body {
 			max_size 2MB

@@ -408,3 +408,15 @@ dialog.confirm input { height: 34px; padding: 0 10px; border: 1px solid var(--bo
   .person-meta, .devices, .person-actions, .code-box { margin-left: 0; }
   .code-box { flex-direction: column; align-items: flex-start; }
 }
+
+/* ---------------------------------------------------------------- the users-admin page (/admin) */
+.admin-shell { height: 100%; display: flex; flex-direction: column; }
+.admin-bar { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--border); flex: none; }
+.admin-bar .who { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 13px; }
+.login.admin h1 { margin-bottom: 18px; }
+.login.admin label { display: block; text-align: left; font-size: 13px; font-weight: 500; margin: 12px 0 4px; }
+.login.admin input { text-align: left; text-transform: none; letter-spacing: normal; font-size: 16px; font-weight: 400; padding: 0 14px; }
+.login.admin .password { display: flex; gap: 6px; }
+.login.admin .password input { flex: 1; min-width: 0; }
+.login.admin .password .btn { width: auto; height: 48px; margin: 0; font-size: 13px; }
+.login.admin > .btn { margin-top: 18px; }

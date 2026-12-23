@@ -1,17 +1,19 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { Menu, type LucideIcon } from 'lucide-react';
 import { useData } from '../state/data';
-import { useUi } from '../state/ui';
+import { UiContext } from '../state/ui';
 
 /** The title row of a page, with the menu button on small screens and room for the page's own controls. */
 export function PageHeader({ title, sub, actions }: { title: string; sub?: string; actions?: ReactNode }) {
-  const { toggleSidebar } = useUi();
+  const ui = useContext(UiContext); // none on the /admin page, which has no sidebar
   return (
     <>
       <div className="topbar" style={{ padding: 0, height: 'auto', margin: '14px 0 6px' }}>
-        <button className="icon-btn menu-btn" aria-label="Menu" onClick={toggleSidebar}>
-          <Menu size={20} />
-        </button>
+        {ui && (
+          <button className="icon-btn menu-btn" aria-label="Menu" onClick={ui.toggleSidebar}>
+            <Menu size={20} />
+          </button>
+        )}
         <div className="page-head" style={{ margin: 0, flex: 1, minWidth: 0 }}>
           <h1 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</h1>
           {sub && <span className="sub">{sub}</span>}

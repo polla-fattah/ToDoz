@@ -9,6 +9,7 @@ environment:
 dependencies:
   args: ^2.5.0
   crypto: ^3.0.3
+  cryptography: ^2.9.0
   http: ^1.2.0
   shelf: ^1.4.1
   shelf_router: ^1.1.4

@@ -4,6 +4,7 @@
 #   ./deploy.sh public sync.example.com    on the internet, HTTPS by Caddy (needs a DNS name, ports 80 and 443)
 #   ./deploy.sh private                    not on the internet: reach it only through Tailscale (see DEPLOY.md)
 #   ./deploy.sh invite Alice               create Alice if needed and print a one-time pairing code
+#   ./deploy.sh password Alice a@b.com     set (or reset) an admin's sign-in for the /admin page; asks for the password
 #   ./deploy.sh update                     pull the latest code, rebuild, restart, and reload Caddy (at least monthly)
 #   ./deploy.sh reload                     reload Caddy after editing the Caddyfile (no downtime)
 #   ./deploy.sh backup                     write a consistent copy of the database to ./backups
@@ -93,6 +94,13 @@ MSG
     cli invite "$NAME"
     echo "(works once, expires in 10 minutes. In the app: Settings > Sync)"
     ;;
+  password)
+    NAME="${2:-}"
+    [ -n "$NAME" ] || die "usage: ./deploy.sh password <name> [email]  (the email is needed the first time)"
+    # Not `cli`: that turns the terminal off, and the password has to be typed hidden.
+    [ -t 0 ] || die "the password is typed, so run this from a terminal (over SSH: ssh -t)"
+    dc exec taskflow taskflow_server user password "$NAME" ${3:+--email "$3"}
+    ;;
   update)
     git -C ../.. pull --ff-only
     ./deploy.sh backup || true
@@ -124,5 +132,5 @@ MSG
   logs) dc logs --tail 200 -f taskflow ;;
   stop) dc down ;;
   cli) shift; cli "$@" ;;
-  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

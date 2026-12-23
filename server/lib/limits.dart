@@ -38,7 +38,12 @@ class FailureLockout {
     return list.length >= maxFailures;
   }
 
-  void recordFailure(String key) => _failures.putIfAbsent(key, () => []).add(_now());
+  void recordFailure(String key) {
+    final now = _now();
+    _failures.putIfAbsent(key, () => []).add(now);
+    // Keys can be chosen by strangers (an email address, say), so old ones are not kept for ever.
+    if (_failures.length > 10000) _failures.removeWhere((k, v) => v.isEmpty || now.difference(v.last) >= window);
+  }
 
   void reset(String key) => _failures.remove(key);
 }

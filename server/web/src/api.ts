@@ -17,6 +17,17 @@ export function setToken(value: string) {
   token = value;
 }
 
+/** Where the admin calls live: under the token by default, or under the /admin page's own cookie. */
+let adminBase = '/v1/admin';
+
+/** Called once by the /admin page, which signs in with email and password instead of a token. */
+export function signInByAdminCookie() {
+  adminBase = '/admin/api';
+}
+
+/** The /admin page's calls carry a header of their own, which the server asks for so that no other site can make them. */
+const extraHeaders = (path: string): Record<string, string> => (path.startsWith('/admin/api/') ? { 'X-ToDoz-Admin': '1' } : {});
+
 /** Called when the server says the sign-in is no longer good. */
 export function onUnauthorized(handler: (() => void) | null) {
   unauthorizedHandler = handler;
@@ -29,6 +40,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       method,
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...extraHeaders(path),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -36,9 +48,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError('Cannot reach the server. ToDoz for the web needs a connection.', 0);
   }
-  if (res.status === 401 && token) {
+  // A wrong password is a 401 too, and keeps the server's own words.
+  const admin = path.startsWith('/admin/api/');
+  if (res.status === 401 && (token || (admin && path !== '/admin/api/login'))) {
     unauthorizedHandler?.();
-    throw new ApiError('Your sign-in ended. Sign in again with a new code.', 401);
+    throw new ApiError(admin ? 'Your sign-in ended. Sign in again.' : 'Your sign-in ended. Sign in again with a new code.', 401);
   }
   if (res.status === 204) return undefined as T;
   let json: unknown = null;
@@ -57,6 +71,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 const enc = encodeURIComponent;
 
 export const api = {
+  // The /admin page's own sign-in.
+  adminSignIn: (email: string, password: string) => request<{ name: string; email: string }>('POST', '/admin/api/login', { email, password }),
+  adminSession: () => request<{ name: string; email: string }>('GET', '/admin/api/session'),
+  adminSignOut: () => request<void>('POST', '/admin/api/logout'),
+
   /** Swaps a one-time code for a sign-in token. */
   async login(code: string, name: string): Promise<{ token: string; userName: string }> {
     return request('POST', '/web/login', { code, name });
@@ -65,19 +84,20 @@ export const api = {
 
   // Running the server (admins only; the server refuses everyone else).
   adminStatus: () => request<{ admin: boolean }>('GET', '/v1/admin/status').then((r) => r.admin),
-  adminPeople: () => request<{ you: string; people: Person[]; server: ServerStats }>('GET', '/v1/admin/people'),
-  adminAddPerson: (name: string) => request<{ person: Person }>('POST', '/v1/admin/people', { name }).then((r) => r.person),
-  adminRename: (id: string, name: string) => request<{ person: Person }>('POST', `/v1/admin/people/${enc(id)}`, { name }).then((r) => r.person),
+  adminPeople: () => request<{ you: string; people: Person[]; server: ServerStats }>('GET', `${adminBase}/people`),
+  adminAddPerson: (name: string) => request<{ person: Person }>('POST', `${adminBase}/people`, { name }).then((r) => r.person),
+  adminRename: (id: string, name: string) => request<{ person: Person }>('POST', `${adminBase}/people/${enc(id)}`, { name }).then((r) => r.person),
   adminCode: (id: string, minutes: number) =>
-    request<{ code: string; minutes: number; expiresAt: number }>('POST', `/v1/admin/people/${enc(id)}/invite`, { minutes }),
-  adminSignOutAll: (id: string) => request<{ devices: number; tokens: number }>('POST', `/v1/admin/people/${enc(id)}/sign-out-all`, {}),
-  adminSignOutDevice: (id: string, deviceId: string) => request<void>('DELETE', `/v1/admin/people/${enc(id)}/devices/${enc(deviceId)}`),
-  adminDelete: (id: string, confirm: string) => request<void>('POST', `/v1/admin/people/${enc(id)}/delete`, { confirm }),
+    request<{ code: string; minutes: number; expiresAt: number }>('POST', `${adminBase}/people/${enc(id)}/invite`, { minutes }),
+  adminSignOutAll: (id: string) => request<{ devices: number; tokens: number }>('POST', `${adminBase}/people/${enc(id)}/sign-out-all`, {}),
+  adminSignOutDevice: (id: string, deviceId: string) => request<void>('DELETE', `${adminBase}/people/${enc(id)}/devices/${enc(deviceId)}`),
+  adminDelete: (id: string, confirm: string) => request<void>('POST', `${adminBase}/people/${enc(id)}/delete`, { confirm }),
   /** The whole database as a file, to keep somewhere safe. */
   async adminBackup(): Promise<{ blob: Blob; filename: string }> {
     let res: Response;
     try {
-      res = await fetch('/v1/admin/backup', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const path = `${adminBase}/backup`;
+      res = await fetch(path, { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...extraHeaders(path) } });
     } catch {
       throw new ApiError('Cannot reach the server. ToDoz for the web needs a connection.', 0);
     }

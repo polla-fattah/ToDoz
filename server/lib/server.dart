@@ -13,6 +13,7 @@ import 'blobs.dart';
 import 'google_api.dart';
 import 'google_sync.dart';
 import 'hooks.dart';
+import 'passwords.dart';
 import 'store.dart';
 
 /// Where attachment files live: `--blobs`, `TASKFLOW_BLOBS`, or a `blobs` folder beside the database.
@@ -114,8 +115,24 @@ class ServeCommand extends Command<int> {
   }
 }
 
+/// Asks for a secret without showing it. Null when there is no terminal to ask on.
+typedef SecretReader = String? Function(String prompt);
+
+String? _readHidden(String prompt) {
+  if (!stdin.hasTerminal) return null;
+  stdout.write(prompt);
+  stdin.echoMode = false;
+  try {
+    return stdin.readLineSync();
+  } finally {
+    stdin.echoMode = true;
+    stdout.writeln();
+  }
+}
+
 class UserCommand extends Command<int> {
-  UserCommand() {
+  UserCommand(SecretReader readSecret) {
+    addSubcommand(_UserPassword(readSecret));
     addSubcommand(_UserAdd());
     addSubcommand(_UserList());
     addSubcommand(_UserDelete());
@@ -125,6 +142,68 @@ class UserCommand extends Command<int> {
   String get name => 'user';
   @override
   String get description => 'Add, list, delete or make admins of people.';
+}
+
+class _UserPassword extends Command<int> {
+  _UserPassword(this._read) {
+    argParser
+      ..addOption('email', help: 'The email they sign in with (needed the first time).')
+      ..addFlag('remove', help: 'Take the password sign-in away.');
+  }
+  final SecretReader _read;
+  @override
+  String get name => 'password';
+  @override
+  String get description => 'user password <name> [--email <address>] [--remove]: set or reset an admin\'s sign-in for the /admin page.';
+  @override
+  Future<int> run() async {
+    final names = argResults!.rest;
+    if (names.length != 1) usageException('Give one name.');
+    final store = _open(globalResults!['db'] as String);
+    try {
+      final u = store.findUser(names.first);
+      if (u == null) {
+        stderr.writeln('No such user.');
+        return 1;
+      }
+      if (argResults!['remove'] == true) {
+        store.removeAdminLogin(u.id);
+        stdout.writeln('${u.name} can no longer sign in at /admin with a password.');
+        return 0;
+      }
+      if (!store.isAdmin(u.id)) {
+        stderr.writeln('${u.name} is not an admin. First run: user admin ${u.name}');
+        return 1;
+      }
+      final email = (argResults!['email'] as String?) ?? store.adminEmail(u.id);
+      if (email == null) {
+        stderr.writeln('The first time, give the email to sign in with: --email you@example.com');
+        return 1;
+      }
+      final password = _read('New password for $email (at least $minPasswordLength characters): ');
+      if (password == null) {
+        stderr.writeln('The password is typed, never passed on the command line: run this from a terminal (over SSH, use ssh -t).');
+        return 1;
+      }
+      if (password.length < minPasswordLength || password.length > maxPasswordLength) {
+        stderr.writeln('Use $minPasswordLength to $maxPasswordLength characters. Nothing was changed.');
+        return 1;
+      }
+      if (_read('Type it again: ') != password) {
+        stderr.writeln('The two do not match. Nothing was changed.');
+        return 1;
+      }
+      store.setAdminLogin(u.id, email, await hashPassword(password));
+      final base = Platform.environment['TASKFLOW_PUBLIC_URL'];
+      stdout.writeln('Saved. ${u.name} signs in at ${base == null || base.isEmpty ? '' : base}/admin as ${store.adminEmail(u.id)}.');
+      return 0;
+    } on ArgumentError catch (e) {
+      stderr.writeln(e.message);
+      return 1;
+    } finally {
+      store.close();
+    }
+  }
 }
 
 class _UserAdmin extends Command<int> {
@@ -191,7 +270,9 @@ class _UserList extends Command<int> {
     final store = _open(globalResults!['db'] as String);
     try {
       for (final u in store.listUsers()) {
-        stdout.writeln('${u.name}${store.isAdmin(u.id) ? '  [admin]' : ''}  (${store.fieldCount(u.id)} stored fields)');
+        final email = store.adminEmail(u.id);
+        final admin = store.isAdmin(u.id) ? '  [admin${email == null ? '' : ', /admin sign-in $email'}]' : '';
+        stdout.writeln('${u.name}$admin  (${store.fieldCount(u.id)} stored fields)');
         for (final d in store.listDevices(u.id)) {
           final seen = d.lastSeen == null ? 'never' : DateTime.fromMillisecondsSinceEpoch(d.lastSeen! * 1000).toIso8601String();
           stdout.writeln('  ${d.id.substring(0, 8)}  ${d.name}  last seen $seen${d.revoked ? '  REVOKED' : ''}');
@@ -343,11 +424,11 @@ class BackupCommand extends Command<int> {
   }
 }
 
-CommandRunner<int> buildRunner() {
+CommandRunner<int> buildRunner({SecretReader? readSecret}) {
   final runner = CommandRunner<int>('taskflow_server', 'The TaskFlow sync server and its admin tools.')
     ..argParser.addOption('db', defaultsTo: _defaultDb(), help: 'Database file (or set TASKFLOW_DB).')
     ..addCommand(ServeCommand())
-    ..addCommand(UserCommand())
+    ..addCommand(UserCommand(readSecret ?? _readHidden))
     ..addCommand(InviteCommand())
     ..addCommand(TokenCommand())
     ..addCommand(RevokeCommand())

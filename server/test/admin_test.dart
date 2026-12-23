@@ -310,6 +310,7 @@ void main() {
       // Turn it back into a version-4 database: no is_admin column.
       final raw = sqlite3.open(path);
       raw.execute('ALTER TABLE users DROP COLUMN is_admin');
+      raw.execute('DROP TABLE admin_logins; DROP TABLE admin_sessions');
       raw.execute('PRAGMA user_version = 4');
       raw.close();
 

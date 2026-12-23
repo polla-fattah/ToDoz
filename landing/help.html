@@ -567,7 +567,7 @@ $TF invite "YourName"</code></pre>
             People and backups
           </h2>
           <p class="docs-section-desc">
-            There are no passwords. You add people with the server tool or the admin page, and each device joins with a one-time code.
+            Apps and browsers have no passwords. You add people with the server tool or the People page, and each device joins with a one-time code. The one password is for the optional admin page.
           </p>
         </div>
 
@@ -598,7 +598,10 @@ $TF invite "YourName"</code></pre>
 
 # Let a person run the server from the web page (see the next step), or stop that
 ./deploy.sh cli user admin "Alice"
-./deploy.sh cli user admin "Alice" --remove</code></pre>
+./deploy.sh cli user admin "Alice" --remove
+
+# Set or reset an admin's email and password for the /admin page (asks for the password)
+./deploy.sh password "Alice" alice@example.com</code></pre>
             </div>
           </div>
         </div>
@@ -612,7 +615,7 @@ $TF invite "YourName"</code></pre>
               <ul>
                 <li>add a person and make them a one-time sign-in code that lasts 10 minutes, 1 hour, 1 day or 7 days;</li>
                 <li>see each person's open and finished tasks, signed-in devices, file storage and when they were last active, and the totals for the whole server;</li>
-                <li>help someone who lost their phone or cannot get in. ToDoz has no passwords, so there is nothing to reset: use <strong>Sign out everywhere</strong>, then make a new code. Their tasks are kept;</li>
+                <li>help someone who lost their phone or cannot get in. Apps have no passwords, so there is nothing to reset: use <strong>Sign out everywhere</strong>, then make a new code. Their tasks are kept;</li>
                 <li>rename a person, sign out one device, or delete a person (you type their name to confirm);</li>
                 <li><strong>Back up everything</strong>: download a copy of the whole database. It holds everyone's tasks but not attachment files, and anyone who gets it can read it, so keep it somewhere safe.</li>
               </ul>
@@ -624,6 +627,16 @@ $TF invite "YourName"</code></pre>
         <div class="step-card">
           <div class="step-num">3</div>
           <div class="step-body">
+            <div class="step-title">The admin page: get back in without a code</div>
+            <div class="step-text">
+              <code>/admin</code> on your server is the People page behind an email and password, so you can make yourself a new code after being signed out everywhere, without going to the server. Set the password on the server with <code>./deploy.sh password</code> (above). It is typed, never shown, and must be 12 characters or more; over SSH, connect with <code>ssh -t</code>. Run it again to reset a forgotten password. Only admins can use the page, a sign-in there ends after 30 minutes without use (8 hours at most), and five wrong tries lock it for 15 minutes.
+            </div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">4</div>
+          <div class="step-body">
             <div class="step-title">Make a backup</div>
             <div class="step-text">This writes a consistent copy of the database to the <code>backups</code> folder next to the script, and it is safe to run while the server is running. Copy the files off the machine regularly.</div>
             <div class="code-box">
@@ -634,7 +647,7 @@ $TF invite "YourName"</code></pre>
         </div>
 
         <div class="step-card">
-          <div class="step-num">4</div>
+          <div class="step-num">5</div>
           <div class="step-body">
             <div class="step-title">Without Docker</div>
             <div class="step-text">On a bare-metal install, use the same commands with the server program itself, for example <code>taskflow_server user add "Alice"</code> and <code>taskflow_server invite "Alice"</code>. The full list is in <a href="https://github.com/polla-fattah/ToDoz/blob/main/server/README.md" target="_blank" rel="noopener noreferrer">the server README</a>.</div>

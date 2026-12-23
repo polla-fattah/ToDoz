@@ -211,7 +211,7 @@ export function PeopleView() {
               </button>
             </form>
             <p className="people-note">
-              Nobody can sign up on their own. Add a person, make them a one-time sign-in code, and give it to them. If they lose their phone or forget how to get in, make a new code. ToDoz has no passwords.
+              Nobody can sign up on their own. Add a person, make them a one-time sign-in code, and give it to them. If they lose their phone or forget how to get in, make a new code. The apps and the web app have no passwords.
             </p>
 
             {people.map((p) => {

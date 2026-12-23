@@ -22,6 +22,7 @@ import 'rest.dart';
 import 'web.dart';
 import 'limits.dart';
 import 'mcp.dart';
+import 'passwords.dart';
 import 'store.dart';
 
 typedef LogSink = void Function(String line);
@@ -36,6 +37,8 @@ class ApiConfig {
     this.apiPerMinute = 300,
     this.inboundPerMinute = 60,
     this.feedPerMinute = 30,
+    this.adminLoginPerMinute = 10,
+    this.passwordCost = const PasswordCost(),
     this.allowPrivateWebhooks = false,
     this.webClient = true,
   });
@@ -50,11 +53,15 @@ class ApiConfig {
   final int apiPerMinute;
   final int inboundPerMinute;
   final int feedPerMinute;
+  final int adminLoginPerMinute;
+
+  /// How slow password hashing for /admin is (see passwords.dart).
+  final PasswordCost passwordCost;
 
   /// Let webhooks call addresses on the server's own network (off by default: see hooks.dart).
   final bool allowPrivateWebhooks;
 
-  /// Serve the web client at `/app` and allow signing in from a browser. Switch off with `--no-web`.
+  /// Serve the web client at `/app` and `/admin` and allow signing in from a browser. Switch off with `--no-web`.
   final bool webClient;
 }
 
@@ -623,12 +630,107 @@ Handler buildApi(
     return Response(204);
   }));
 
-  // --- running the server: the People page of the web client --------------------------------
+  // --- the users-admin page at /admin: email and password --------------------------------------
   //
-  // Only an admin (made on the server's command line, `user admin <name>`) who is signed in through the web page
-  // may use these. A token made for scripts or assistants never can, even when it belongs to an admin.
+  // A way in that needs no code and no server access. It has its own cookie, sent only to /admin, and gives only the
+  // admin routes below; devices, codes and tokens are untouched by it. The password is set on the command line.
+
+  const adminCookie = 'todoz_admin';
+
+  String sessionCookie(String value, Duration maxAge) =>
+      '$adminCookie=$value; Path=/admin; Max-Age=${maxAge.inSeconds}; HttpOnly; Secure; SameSite=Strict';
+
+  String cookieValue(Request r) {
+    for (final part in (r.headers['cookie'] ?? '').split(';')) {
+      final eq = part.indexOf('=');
+      if (eq > 0 && part.substring(0, eq).trim() == adminCookie) return part.substring(eq + 1).trim();
+    }
+    return '';
+  }
+
+  // Another site (or a neighbouring subdomain, which the cookie's SameSite rule lets through) cannot set a header of
+  // its own on a request to this one, so asking for one shuts out forged requests.
+  void needAdminPage(Request r) {
+    if (r.headers['x-todoz-admin'] != '1') throw _HttpError(403, 'forbidden', 'Use the admin page');
+  }
+
+  ({String userId, String name, String email}) sessionAuth(Request r) {
+    needAdminPage(r);
+    final session = store.adminSession(cookieValue(r));
+    if (session == null) throw _HttpError(401, 'unauthorized', 'Sign in again');
+    if (!limits.allow('adminses:${session.userId}', limit: config.apiPerMinute, window: const Duration(minutes: 1))) {
+      throw _HttpError(429, 'slow_down', 'Too many requests', headers: {'retry-after': '30'});
+    }
+    final who = r.context['who'];
+    if (who is Map) who['device'] = DeviceInfo(id: 'adminweb', userId: session.userId, name: 'admin', createdAt: 0);
+    return session;
+  }
+
+  if (config.webClient) {
+    router.get('/admin', (Request r) => webAdminResponse());
+    router.get('/admin/', (Request r) => webAdminResponse());
+
+    var checking = 0; // password checks under way: each takes memory, so only a few at once
+    // Checked when the email is unknown, so that answer takes as long as a wrong password. No password matches it.
+    final nobody = unmatchableHash(config.passwordCost);
+
+    router.post('/admin/api/login', (Request r) async {
+      final ip = clientIp(r);
+      if (!limits.allow('adminip:$ip', limit: config.adminLoginPerMinute, window: const Duration(minutes: 1))) {
+        throw _HttpError(429, 'locked', 'Too many attempts. Wait a minute and try again.', headers: {'retry-after': '60'});
+      }
+      needAdminPage(r);
+      final body = await readJson(r);
+      if (body is! Map || body['email'] is! String || body['password'] is! String) {
+        throw _HttpError(400, 'bad_request', 'Send {"email": "...", "password": "..."}');
+      }
+      final email = (body['email'] as String).trim().toLowerCase();
+      final password = body['password'] as String;
+      _HttpError wrong() => _HttpError(401, 'bad_login', 'Wrong email or password');
+      if (email.length > 254 || password.length > maxPasswordLength) throw wrong();
+      final keys = ['adminip:$ip', 'adminmail:$email'];
+      if (keys.any(locks.isLocked)) {
+        throw _HttpError(429, 'locked', 'Too many attempts. Wait 15 minutes and try again.', headers: {'retry-after': '900'});
+      }
+      if (checking >= 4) throw _HttpError(429, 'slow_down', 'Busy. Try again in a moment.', headers: {'retry-after': '5'});
+      // Counted as a failure before the slow check, so tries sent all at once cannot slip past the lock.
+      keys.forEach(locks.recordFailure);
+      checking++;
+      try {
+        final login = store.adminLogin(email);
+        final stored = login?.passwordHash ?? nobody;
+        final right = await verifyPassword(password, stored);
+        final token = login != null && right ? store.createAdminSession(login.userId, stored) : null;
+        if (login == null || token == null) throw wrong();
+        keys.forEach(locks.reset);
+        final who = r.context['who'];
+        if (who is Map) who['device'] = DeviceInfo(id: 'adminweb', userId: login.userId, name: 'admin', createdAt: 0);
+        return _json(200, {'name': login.name, 'email': login.email}, headers: {'set-cookie': sessionCookie(token, adminSessionMax)});
+      } finally {
+        checking--;
+      }
+    });
+
+    router.get('/admin/api/session', (Request r) async {
+      final session = sessionAuth(r);
+      return _json(200, {'name': session.name, 'email': session.email});
+    });
+
+    router.post('/admin/api/logout', (Request r) async {
+      needAdminPage(r);
+      store.endAdminSession(cookieValue(r));
+      return Response(204, headers: {'set-cookie': sessionCookie('', Duration.zero)});
+    });
+  }
+
+  // --- running the server: the People page, and the same under /admin ------------------------
+  //
+  // Only an admin (made on the server's command line, `user admin <name>`) may use these: under /v1/admin when signed
+  // in through the web page with a code, under /admin/api when signed in there with a password. A token made for
+  // scripts or assistants never can, even when it belongs to an admin.
 
   RestAuth adminAuth(Request r) {
+    if (r.url.path.startsWith('admin/api/')) return RestAuth(sessionAuth(r).userId, 'admin-session', false);
     final RestAuth auth;
     try {
       auth = apiAuth(r);
@@ -668,125 +770,127 @@ Handler buildApi(
     return _json(200, {'admin': store.isAdmin(auth.userId) && store.isBrowserToken(auth.tokenId)});
   });
 
-  router.get('/v1/admin/people', (Request r) async {
-    final admin = adminAuth(r);
-    final people = [for (final p in store.listPeople()) personView(p)];
-    int sum(String key) => people.fold<int>(0, (a, p) => a + (p[key] as int));
-    return _json(200, {
-      'you': admin.userId,
-      'people': people,
-      'server': {
-        'people': people.length,
-        'openTasks': sum('openTasks'),
-        'completedTasks': sum('completedTasks'),
-        'storageBytes': sum('storageBytes'),
-        'databaseBytes': store.databaseBytes(),
-        'activeDevices': people.fold<int>(0, (a, p) => a + (p['devices'] as List).where((d) => (d as Map)['revoked'] != true).length),
-      },
+  for (final base in ['/v1/admin', if (config.webClient) '/admin/api']) {
+    router.get('$base/people', (Request r) async {
+      final admin = adminAuth(r);
+      final people = [for (final p in store.listPeople()) personView(p)];
+      int sum(String key) => people.fold<int>(0, (a, p) => a + (p[key] as int));
+      return _json(200, {
+        'you': admin.userId,
+        'people': people,
+        'server': {
+          'people': people.length,
+          'openTasks': sum('openTasks'),
+          'completedTasks': sum('completedTasks'),
+          'storageBytes': sum('storageBytes'),
+          'databaseBytes': store.databaseBytes(),
+          'activeDevices': people.fold<int>(0, (a, p) => a + (p['devices'] as List).where((d) => (d as Map)['revoked'] != true).length),
+        },
+      });
     });
-  });
 
-  router.post('/v1/admin/people', (Request r) async {
-    adminAuth(r);
-    final body = await readJson(r);
-    if (body is! Map || body['name'] is! String) throw _HttpError(400, 'bad_request', 'Send {"name": "..."}');
-    try {
-      final a = store.createUser(body['name'] as String);
-      return _json(201, {'person': personView(findPerson(a.id))});
-    } on ArgumentError catch (e) {
-      throw _HttpError(409, 'cannot_create', '${e.message}');
-    }
-  });
-
-  router.post('/v1/admin/people/<id>', (Request r, String id) async {
-    adminAuth(r);
-    findPerson(id);
-    final body = await readJson(r);
-    if (body is! Map || body['name'] is! String) throw _HttpError(400, 'bad_request', 'Send {"name": "..."}');
-    if (!store.renameUser(id, body['name'] as String)) {
-      throw _HttpError(409, 'cannot_rename', 'A name is 1 to 40 letters, digits, spaces, dots, dashes or underscores, and nobody else may have it');
-    }
-    return _json(200, {'person': personView(findPerson(id))});
-  });
-
-  /// A one-time sign-in code for a person: for a new person, or one who lost their devices ("forgot password": ToDoz has none).
-  router.post('/v1/admin/people/<id>/invite', (Request r, String id) async {
-    adminAuth(r);
-    findPerson(id);
-    final body = (r.contentLength ?? 0) > 0 ? await readJson(r) : const {};
-    final minutes = body is Map && body['minutes'] is int ? body['minutes'] as int : pairingCodeTtl.inMinutes;
-    if (!const {10, 60, 1440, 10080}.contains(minutes)) {
-      throw _HttpError(400, 'bad_request', 'A code lasts 10 minutes, 1 hour, 1 day or 7 days');
-    }
-    final code = store.createInvite(id, ttl: Duration(minutes: minutes));
-    return _json(200, {
-      'code': formatPairingCode(code),
-      'minutes': minutes,
-      'expiresAt': now().add(Duration(minutes: minutes)).millisecondsSinceEpoch ~/ 1000,
-    });
-  });
-
-  /// "Lost access": signs the person out everywhere. Pair it with a new code.
-  router.post('/v1/admin/people/<id>/sign-out-all', (Request r, String id) async {
-    final admin = adminAuth(r);
-    findPerson(id);
-    if (id == admin.userId) throw _HttpError(409, 'cannot_sign_yourself_out', 'Sign yourself out with the Sign out button, or remove one device at a time');
-    final done = store.signOutEverywhere(id);
-    return _json(200, {'devices': done.devices, 'tokens': done.tokens});
-  });
-
-  router.delete('/v1/admin/people/<id>/devices/<deviceId>', (Request r, String id, String deviceId) async {
-    adminAuth(r);
-    findPerson(id);
-    if (!store.revokeDevice(id, deviceId)) throw _HttpError(404, 'not_found', 'No such device');
-    return Response(204);
-  });
-
-  router.post('/v1/admin/people/<id>/delete', (Request r, String id) async {
-    final admin = adminAuth(r);
-    final person = findPerson(id);
-    final body = await readJson(r);
-    if (body is! Map || body['confirm'] != person['name']) {
-      throw _HttpError(400, 'confirm_required', 'Send {"confirm": "<the person\'s name>"}');
-    }
-    if (id == admin.userId) throw _HttpError(409, 'cannot_delete_yourself', 'You cannot delete yourself here');
-    if (person['isAdmin'] == true) throw _HttpError(409, 'cannot_delete_admin', 'Take away admin first, on the server: user admin <name> --remove');
-    store.deleteUser(id);
-    blobs?.deleteUser(id);
-    return Response(204);
-  });
-
-  /// A consistent copy of the whole database, for the owner to keep. It has everyone's tasks but not attachment files.
-  router.get('/v1/admin/backup', (Request r) async {
-    final admin = adminAuth(r);
-    if (!limits.allow('adminbackup:${admin.userId}', limit: 5, window: const Duration(minutes: 1))) {
-      throw _HttpError(429, 'slow_down', 'Too many requests', headers: {'retry-after': '60'});
-    }
-    final dir = Directory.systemTemp.createTempSync('todoz-backup-');
-    final file = File('${dir.path}${Platform.pathSeparator}backup.sqlite');
-    try {
-      store.backupTo(file.path);
-    } catch (_) {
-      dir.deleteSync(recursive: true);
-      rethrow;
-    }
-    Stream<List<int>> body() async* {
+    router.post('$base/people', (Request r) async {
+      adminAuth(r);
+      final body = await readJson(r);
+      if (body is! Map || body['name'] is! String) throw _HttpError(400, 'bad_request', 'Send {"name": "..."}');
       try {
-        yield* file.openRead();
-      } finally {
-        try {
-          dir.deleteSync(recursive: true);
-        } catch (_) {}
+        final a = store.createUser(body['name'] as String);
+        return _json(201, {'person': personView(findPerson(a.id))});
+      } on ArgumentError catch (e) {
+        throw _HttpError(409, 'cannot_create', '${e.message}');
       }
-    }
-
-    final day = now().toUtc().toIso8601String().substring(0, 10);
-    return Response(200, body: body(), headers: {
-      'content-type': 'application/octet-stream',
-      'content-length': '${file.lengthSync()}',
-      'content-disposition': 'attachment; filename="todoz-backup-$day.sqlite"',
     });
-  });
+
+    router.post('$base/people/<id>', (Request r, String id) async {
+      adminAuth(r);
+      findPerson(id);
+      final body = await readJson(r);
+      if (body is! Map || body['name'] is! String) throw _HttpError(400, 'bad_request', 'Send {"name": "..."}');
+      if (!store.renameUser(id, body['name'] as String)) {
+        throw _HttpError(409, 'cannot_rename', 'A name is 1 to 40 letters, digits, spaces, dots, dashes or underscores, and nobody else may have it');
+      }
+      return _json(200, {'person': personView(findPerson(id))});
+    });
+
+    /// A one-time sign-in code for a person: for a new person, or one who lost their devices ("forgot password": ToDoz has none).
+    router.post('$base/people/<id>/invite', (Request r, String id) async {
+      adminAuth(r);
+      findPerson(id);
+      final body = (r.contentLength ?? 0) > 0 ? await readJson(r) : const {};
+      final minutes = body is Map && body['minutes'] is int ? body['minutes'] as int : pairingCodeTtl.inMinutes;
+      if (!const {10, 60, 1440, 10080}.contains(minutes)) {
+        throw _HttpError(400, 'bad_request', 'A code lasts 10 minutes, 1 hour, 1 day or 7 days');
+      }
+      final code = store.createInvite(id, ttl: Duration(minutes: minutes));
+      return _json(200, {
+        'code': formatPairingCode(code),
+        'minutes': minutes,
+        'expiresAt': now().add(Duration(minutes: minutes)).millisecondsSinceEpoch ~/ 1000,
+      });
+    });
+
+    /// "Lost access": signs the person out everywhere. Pair it with a new code.
+    router.post('$base/people/<id>/sign-out-all', (Request r, String id) async {
+      final admin = adminAuth(r);
+      findPerson(id);
+      if (id == admin.userId) throw _HttpError(409, 'cannot_sign_yourself_out', 'Sign yourself out with the Sign out button, or remove one device at a time');
+      final done = store.signOutEverywhere(id);
+      return _json(200, {'devices': done.devices, 'tokens': done.tokens});
+    });
+
+    router.delete('$base/people/<id>/devices/<deviceId>', (Request r, String id, String deviceId) async {
+      adminAuth(r);
+      findPerson(id);
+      if (!store.revokeDevice(id, deviceId)) throw _HttpError(404, 'not_found', 'No such device');
+      return Response(204);
+    });
+
+    router.post('$base/people/<id>/delete', (Request r, String id) async {
+      final admin = adminAuth(r);
+      final person = findPerson(id);
+      final body = await readJson(r);
+      if (body is! Map || body['confirm'] != person['name']) {
+        throw _HttpError(400, 'confirm_required', 'Send {"confirm": "<the person\'s name>"}');
+      }
+      if (id == admin.userId) throw _HttpError(409, 'cannot_delete_yourself', 'You cannot delete yourself here');
+      if (person['isAdmin'] == true) throw _HttpError(409, 'cannot_delete_admin', 'Take away admin first, on the server: user admin <name> --remove');
+      store.deleteUser(id);
+      blobs?.deleteUser(id);
+      return Response(204);
+    });
+
+    /// A consistent copy of the whole database, for the owner to keep. It has everyone's tasks but not attachment files.
+    router.get('$base/backup', (Request r) async {
+      final admin = adminAuth(r);
+      if (!limits.allow('adminbackup:${admin.userId}', limit: 5, window: const Duration(minutes: 1))) {
+        throw _HttpError(429, 'slow_down', 'Too many requests', headers: {'retry-after': '60'});
+      }
+      final dir = Directory.systemTemp.createTempSync('todoz-backup-');
+      final file = File('${dir.path}${Platform.pathSeparator}backup.sqlite');
+      try {
+        store.backupTo(file.path);
+      } catch (_) {
+        dir.deleteSync(recursive: true);
+        rethrow;
+      }
+      Stream<List<int>> body() async* {
+        try {
+          yield* file.openRead();
+        } finally {
+          try {
+            dir.deleteSync(recursive: true);
+          } catch (_) {}
+        }
+      }
+
+      final day = now().toUtc().toIso8601String().substring(0, 10);
+      return Response(200, body: body(), headers: {
+        'content-type': 'application/octet-stream',
+        'content-length': '${file.lengthSync()}',
+        'content-disposition': 'attachment; filename="todoz-backup-$day.sqlite"',
+      });
+    });
+  }
 
   router.all('/<ignored|.*>', (Request r) => _json(404, {'error': 'not_found', 'message': 'No such route'}));
 

@@ -122,7 +122,7 @@ Open your server's address in any browser, `https://sync.example.com/app` (priva
 
 Your server is invite-only: nobody can sign up on their own. Make yourself an admin once (`./deploy.sh cli user admin "<your name>"`), sign in at `/app`, and open **People** in the sidebar. There you can add people, make a one-time sign-in code for them (10 minutes, 1 hour, 1 day or 7 days), see each person's tasks, devices, storage and last activity and the totals for the server, rename or delete a person, sign out one device, and download a **backup of the whole database**.
 
-- **"Forgot password":** ToDoz has no passwords. For someone who lost their phone or cannot get in, use **Sign out everywhere**, then make them a new code. Their tasks are kept.
+- **"Forgot password":** ToDoz apps have no passwords. For someone who lost their phone or cannot get in, use **Sign out everywhere**, then make them a new code. Their tasks are kept.
 - **Only a web sign-in counts.** A script or assistant token never gets these powers, even if it belongs to an admin.
 - **Safety:** you cannot delete yourself or another admin from the page (take admin away on the command line first). Deleting a person needs their name typed.
 - **The backup** holds everyone's tasks but not attachment files, and anyone who gets it can read it. Keep it somewhere safe. `./deploy.sh backup` does the same from the command line.
