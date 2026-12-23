@@ -174,14 +174,14 @@ cd /opt/todoz/server/deploy
 ./deploy.sh status        # the containers should be "Up"
 ```
 
-**The todoz.polla.dev server is a git checkout** (since 2026-10-23: `/opt/todoz` tracks `origin/main`, with a *sparse* checkout of only what the server uses: `server`, `packages/taskflow_core`, `landing`, and the README, PHILOSOPHY and DEPLOYMENT files). So `./deploy.sh update` works there. If a future build needs another folder from the repository, add it once with `cd /opt/todoz && git sparse-checkout add /<folder>`. `.env`, `.mode`, the backups and the installers in `landing/downloads/` are not in git and are never touched by an update.
+**The todoz.polla.dev server is a git checkout** (since 2026-10-23: `/opt/todoz` tracks `origin/main`, with a *sparse* checkout of only what the server uses: `server`, `packages/taskflow_core`, `landing`, and the README and DEPLOYMENT files). So `./deploy.sh update` works there. If a future build needs another folder from the repository, add it once with `cd /opt/todoz && git sparse-checkout add /<folder>`. `.env`, `.mode`, the backups and the installers in `landing/downloads/` are not in git and are never touched by an update.
 
 **Turning a plain copy of the folder into a checkout** (what was done; safe on a running server, nothing is moved or restarted):
 
 ```bash
 cd /opt/todoz && git init -b main
 git remote add origin https://github.com/polla-fattah/ToDoz.git
-git sparse-checkout set --no-cone /server /packages/taskflow_core /landing /PHILOSOPHY.md /README.md /DEPLOYMENT.md
+git sparse-checkout set --no-cone /server /packages/taskflow_core /landing /README.md /DEPLOYMENT.md
 git fetch origin main && git checkout -f -B main origin/main && git branch --set-upstream-to=origin/main main
 cd server/deploy && ./deploy.sh update            # proves the whole route works
 ```
