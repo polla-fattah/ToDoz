@@ -33,8 +33,10 @@ Future<void> main() async {
   await repo.purgeOldTrash(); // items deleted more than 30 days ago
 
   final navigatorKey = GlobalKey<NavigatorState>();
-  void openTask(String id) =>
-      navigatorKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => TaskDetailPage(taskId: id)));
+  void openTask(String id) {
+    final navigator = navigatorKey.currentState;
+    if (navigator != null) showTask(navigator, id);
+  }
 
   final notifications = NotificationService(repo, onOpenTask: openTask);
   await notifications.init();

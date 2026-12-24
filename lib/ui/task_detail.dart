@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:taskflow_core/sharing.dart' show reactionEmoji;
 
@@ -17,6 +18,52 @@ import 'common.dart';
 import 'task_tree.dart';
 import 'task_widgets.dart';
 import 'when_dialogs.dart';
+
+/// The width of the task pane, the same as in the web app.
+const double _paneWidth = 480;
+
+/// Shows a task. A wide window on Windows or Linux gets a pane on the right with the app dimmed behind it, as the
+/// web app does. Everything else, phones and tablets included, gets a full page.
+void showTask(NavigatorState navigator, String taskId) {
+  final computer = defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux;
+  if (!computer || MediaQuery.sizeOf(navigator.context).width < 840) {
+    navigator.push(MaterialPageRoute<void>(builder: (_) => TaskDetailPage(taskId: taskId)));
+    return;
+  }
+  final root = Navigator.of(navigator.context, rootNavigator: true);
+  Route<dynamic>? top;
+  root.popUntil((route) {
+    top = route; // only looking: returning true pops nothing
+    return true;
+  });
+  // A sub-task or a copy opened from the pane takes its place, so panes never pile up.
+  if (top is _TaskPaneRoute) {
+    root.pushReplacement(_TaskPaneRoute(taskId, animate: false));
+  } else {
+    root.push(_TaskPaneRoute(taskId));
+  }
+}
+
+class _TaskPaneRoute extends RawDialogRoute<void> {
+  _TaskPaneRoute(String taskId, {bool animate = true})
+      : super(
+          barrierColor: Colors.black38,
+          barrierLabel: 'Close task',
+          transitionDuration: animate ? const Duration(milliseconds: 220) : Duration.zero,
+          pageBuilder: (context, animation, _) => Align(
+            alignment: Alignment.centerRight,
+            child: SlideTransition(
+              position: animation.drive(Tween(begin: const Offset(1, 0), end: Offset.zero).chain(CurveTween(curve: Curves.easeOutCubic))),
+              child: SizedBox(
+                width: _paneWidth,
+                height: double.infinity,
+                child: Material(elevation: 8, child: TaskDetailPage(taskId: taskId)),
+              ),
+            ),
+          ),
+          transitionBuilder: (_, _, _, child) => child, // the pane slides; the default would fade it as well
+        );
+}
 
 class TaskDetailPage extends StatefulWidget {
   const TaskDetailPage({super.key, required this.taskId});
@@ -87,8 +134,10 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
           _description.text = task.description;
           _loaded = true;
         }
+        final inPane = ModalRoute.of(context) is _TaskPaneRoute;
         return Scaffold(
           appBar: AppBar(
+            automaticallyImplyLeading: !inPane, // the pane closes with an X on the right, as in the web app
             title: Text(catalog.project(task.projectId)?.name ?? ''),
             actions: [
               IconButton(
@@ -109,6 +158,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                   const PopupMenuItem(value: 'delete', child: Text('Delete task')),
                 ],
               ),
+              if (inPane) const CloseButton(),
             ],
           ),
           body: ListView(

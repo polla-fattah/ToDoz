@@ -249,9 +249,7 @@ class TaskTile extends StatelessWidget {
   }
 }
 
-void openTask(BuildContext context, String taskId) {
-  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TaskDetailPage(taskId: taskId)));
-}
+void openTask(BuildContext context, String taskId) => showTask(Navigator.of(context), taskId);
 
 /// One entry in a scrolling task screen: a heading, a task, or free-form content.
 sealed class ListEntry {
