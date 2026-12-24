@@ -222,6 +222,7 @@ Handler buildApi(
       'user': {'name': user.name, 'id': user.id},
       'device': {'id': device.id, 'name': device.name},
       if (blobs != null) 'storage': {'usedBytes': blobs.usedBytes(device.userId), 'quotaBytes': blobs.quotaBytes, 'maxFileBytes': blobs.maxBytes},
+      'browsers': store.listBrowsers(device.userId),
       'devices': [
         for (final d in store.listDevices(device.userId))
           {
@@ -843,6 +844,14 @@ Handler buildApi(
       adminAuth(r);
       findPerson(id);
       if (!store.revokeDevice(id, deviceId)) throw _HttpError(404, 'not_found', 'No such device');
+      return Response(204);
+    });
+
+    router.delete('$base/people/<id>/browsers/<tokenId>', (Request r, String id, String tokenId) async {
+      adminAuth(r);
+      findPerson(id);
+      // Only a browser sign-in: this page does not reach a person's tokens for scripts and assistants.
+      if (!store.isBrowserToken(tokenId) || !store.revokeApiToken(id, tokenId)) throw _HttpError(404, 'not_found', 'No such browser');
       return Response(204);
     });
 

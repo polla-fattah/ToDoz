@@ -19,7 +19,7 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 /// A server that answers like the real one, without a network.
-http.Client fakeServer({bool goodCode = true}) => MockClient((request) async {
+http.Client fakeServer({bool goodCode = true, List<String>? revoked}) => MockClient((request) async {
       http.Response json(int status, Object body) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
       switch ('${request.method} ${request.url.path}') {
         case 'POST /v1/pair':
@@ -35,7 +35,13 @@ http.Client fakeServer({bool goodCode = true}) => MockClient((request) async {
               {'id': 'd1', 'name': 'Pixel', 'current': true, 'revoked': false, 'lastSeen': null},
               {'id': 'd2', 'name': 'Office PC', 'current': false, 'revoked': false, 'lastSeen': null},
             ],
+            'browsers': [
+              if (!(revoked?.contains('t1') ?? false)) {'id': 't1', 'name': 'Web browser 2026-12-24', 'createdAt': 1, 'lastSeen': null},
+            ],
           });
+        case 'DELETE /v1/api-tokens/t1':
+          revoked?.add('t1');
+          return http.Response('', 204);
         default:
           return json(404, {'error': 'not_found', 'message': 'no such route'});
       }
@@ -135,12 +141,36 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('web browsers are listed with the devices and can be signed out', (tester) async {
+    final revoked = <String>[];
+    await start(tester, fakeServer(revoked: revoked));
+    await fillAndPair(tester);
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Web browser 2026-12-24'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.byTooltip('Sign this browser out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Sign this browser out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
+    await settle(tester);
+    await settle(tester);
+    expect(revoked, ['t1']);
+    expect(find.text('Web browser 2026-12-24'), findsNothing);
+    await finish(tester);
+  });
+
   testWidgets('deleting server data needs the exact phrase typed', (tester) async {
     await start(tester, fakeServer());
     await fillAndPair(tester);
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(find.text('Delete my data on the server'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Delete my data on the server'));
+    await tester.pumpAndSettle();
+    // The "paired" message bar covers the bottom of the screen for a few seconds.
+    tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Delete my data on the server'));
     await tester.pumpAndSettle();
     FilledButton del() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Delete'));

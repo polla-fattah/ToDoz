@@ -91,6 +91,7 @@ export const api = {
     request<{ code: string; minutes: number; expiresAt: number }>('POST', `${adminBase}/people/${enc(id)}/invite`, { minutes }),
   adminSignOutAll: (id: string) => request<{ devices: number; tokens: number }>('POST', `${adminBase}/people/${enc(id)}/sign-out-all`, {}),
   adminSignOutDevice: (id: string, deviceId: string) => request<void>('DELETE', `${adminBase}/people/${enc(id)}/devices/${enc(deviceId)}`),
+  adminSignOutBrowser: (id: string, tokenId: string) => request<void>('DELETE', `${adminBase}/people/${enc(id)}/browsers/${enc(tokenId)}`),
   adminDelete: (id: string, confirm: string) => request<void>('POST', `${adminBase}/people/${enc(id)}/delete`, { confirm }),
   /** The whole database as a file, to keep somewhere safe. */
   async adminBackup(): Promise<{ blob: Blob; filename: string }> {

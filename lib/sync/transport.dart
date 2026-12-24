@@ -70,10 +70,20 @@ class GoogleStatus {
 }
 
 class MeInfo {
-  MeInfo({required this.userName, required this.devices, this.userId});
+  MeInfo({required this.userName, required this.devices, this.browsers = const [], this.userId});
   final String? userId;
   final String userName;
   final List<DeviceEntry> devices;
+
+  /// Web browsers signed in as this person. Empty from a server too old to list them.
+  final List<BrowserEntry> browsers;
+}
+
+class BrowserEntry {
+  BrowserEntry({required this.id, required this.name, this.lastSeen});
+  final String id;
+  final String name;
+  final DateTime? lastSeen;
 }
 
 /// Everything the app says to the server over HTTPS.
@@ -151,6 +161,14 @@ class ServerApi implements SyncTransport, AiTokenApi {
     return MeInfo(
       userName: (j['user']! as Map)['name']! as String,
       userId: (j['user']! as Map)['id'] as String?,
+      browsers: [
+        for (final b in (j['browsers'] as List?) ?? const [])
+          BrowserEntry(
+            id: b['id'] as String,
+            name: b['name'] as String,
+            lastSeen: b['lastSeen'] == null ? null : DateTime.fromMillisecondsSinceEpoch((b['lastSeen'] as int) * 1000),
+          ),
+      ],
       devices: [
         for (final d in j['devices']! as List)
           DeviceEntry(

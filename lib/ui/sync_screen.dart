@@ -301,6 +301,29 @@ class _PairedState extends State<_Paired> {
                         },
                       ),
               ),
+            for (final b in snap.data!.browsers)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.public),
+                title: Text(b.name),
+                subtitle: Text('Last seen ${_ago(b.lastSeen)}'),
+                trailing: IconButton(
+                  tooltip: 'Sign this browser out',
+                  icon: const Icon(Icons.logout),
+                  onPressed: () async {
+                    final ok = await confirm(context, 'Sign out ${b.name}?', 'It will need a new code to sign in again.', action: 'Sign out');
+                    if (!ok) return;
+                    try {
+                      await s.revokeBrowser(b.id);
+                      setState(() {
+                        _me = _load();
+                      });
+                    } on SyncTransportException catch (e) {
+                      if (context.mounted) showMessage(context, e.message);
+                    }
+                  },
+                ),
+              ),
           ]);
         },
       ),

@@ -18,12 +18,20 @@ export interface PersonDevice {
   revoked: boolean;
 }
 
+export interface PersonBrowser {
+  id: string;
+  name: string;
+  createdAt: number; // seconds
+  lastSeen: number | null; // seconds
+}
+
 export interface Person {
   id: string;
   name: string;
   createdAt: number;
   isAdmin: boolean;
   devices: PersonDevice[];
+  browsers: PersonBrowser[];
   activeTokens: number;
   lastUsedToken: number | null;
   openTasks: number;

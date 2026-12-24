@@ -472,6 +472,7 @@ class Store {
               for (final d in listDevices(u['id'] as String))
                 {'id': d.id, 'name': d.name, 'createdAt': d.createdAt, 'lastSeen': d.lastSeen, 'revoked': d.revoked},
             ],
+            'browsers': listBrowsers(u['id'] as String),
             'activeTokens': db.select('SELECT COUNT(*) AS n FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL', [u['id']]).first['n'],
             'lastUsedToken': db.select('SELECT MAX(last_used) AS m FROM api_tokens WHERE user_id = ?', [u['id']]).first['m'],
           },
@@ -506,6 +507,15 @@ class Store {
     final r = db.select("SELECT 1 FROM api_tokens WHERE id = ? AND name LIKE 'Web browser%'", [tokenId]);
     return r.isNotEmpty;
   }
+
+  /// The web browsers signed in as [userId]. They are API tokens, not devices, but are listed with them.
+  List<Map<String, Object?>> listBrowsers(String userId) => [
+        for (final r in db.select(
+          "SELECT id, name, created_at, last_used FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL AND name LIKE 'Web browser%' ORDER BY created_at",
+          [userId],
+        ))
+          {'id': r['id'], 'name': r['name'], 'createdAt': r['created_at'], 'lastSeen': r['last_used']},
+      ];
 
   /// The size of the database in bytes.
   int databaseBytes() {

@@ -114,6 +114,16 @@ export function PeopleView() {
     }
   }
 
+  async function signOutBrowser(p: Person, tokenId: string, name: string) {
+    try {
+      await api.adminSignOutBrowser(p.id, tokenId);
+      toast(`${name} was signed out.`);
+      await load();
+    } catch (err) {
+      fail(err);
+    }
+  }
+
   async function saveRename(e: React.FormEvent) {
     e.preventDefault();
     if (!renaming) return;
@@ -247,12 +257,13 @@ export function PeopleView() {
                     <span className="chip">{plural(p.openTasks, 'open task')}</span>
                     <span className="chip">{p.completedTasks} done</span>
                     <span className="chip">{plural(devices.length, 'device')}</span>
+                    {p.browsers.length > 0 && <span className="chip">{plural(p.browsers.length, 'browser')}</span>}
                     {p.storageBytes > 0 && <span className="chip">{formatBytes(p.storageBytes)} of files</span>}
                     <span className="chip">Last active: {lastSeenText(seen, nowSeconds())}</span>
                     <span className="chip">Added {new Date(p.createdAt * 1000).toLocaleDateString()}</span>
                   </div>
 
-                  {devices.length > 0 && (
+                  {(devices.length > 0 || p.browsers.length > 0) && (
                     <ul className="devices">
                       {devices.map((d) => (
                         <li key={d.id}>
@@ -260,6 +271,16 @@ export function PeopleView() {
                             {d.name} <small>· {lastSeenText(d.lastSeen, nowSeconds())}</small>
                           </span>
                           <button className="btn btn-ghost btn-sm" onClick={() => signOutDevice(p, d.id, d.name)} aria-label={`Sign ${d.name} out`}>
+                            <LogOut size={14} /> Sign out
+                          </button>
+                        </li>
+                      ))}
+                      {p.browsers.map((b) => (
+                        <li key={b.id}>
+                          <span>
+                            {b.name} <small>· {lastSeenText(b.lastSeen, nowSeconds())}</small>
+                          </span>
+                          <button className="btn btn-ghost btn-sm" onClick={() => signOutBrowser(p, b.id, b.name)} aria-label={`Sign ${b.name} out`}>
                             <LogOut size={14} /> Sign out
                           </button>
                         </li>

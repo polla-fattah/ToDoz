@@ -329,6 +329,9 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> revokeDevice(String id) => _api().revokeDevice(id);
 
+  /// Signs a web browser out: its sign-in is an API token.
+  Future<void> revokeBrowser(String id) => _api().revokeApiToken(id);
+
   /// Deletes the account and everything stored for it on the server (SEC-17),
   /// then unpairs this device. Local data stays.
   Future<void> deleteServerData() async {

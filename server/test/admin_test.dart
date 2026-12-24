@@ -102,6 +102,32 @@ void main() {
     });
   });
 
+  group('web browsers are listed with the devices', () {
+    test('a person sees their browsers, not their script tokens, and can sign one out', () async {
+      browserToken(bob);
+      store.createApiToken(bob.id, 'my script');
+      final phone = store.redeemInvite(store.createInvite(bob.id), 'Pixel')!.token;
+      final browsers = ((await call('GET', '/v1/me', token: phone)).json['browsers'] as List).cast<Map<String, Object?>>();
+      expect(browsers.single['name'], 'Web browser 2026-12-19');
+      expect(browsers.single['lastSeen'], isNull);
+      expect((await call('DELETE', '/v1/api-tokens/${browsers.single['id']}', token: phone)).status, 204);
+      expect((await call('GET', '/v1/me', token: phone)).json['browsers'], isEmpty);
+    });
+
+    test('the admin sees them under each person and can sign one out, but no script token', () async {
+      final web = browserToken(bob);
+      final script = store.createApiToken(bob.id, 'my script');
+      final listed = ((await person(bob.id))['browsers'] as List).cast<Map<String, Object?>>();
+      expect(listed.single['name'], 'Web browser 2026-12-19');
+      final path = '/v1/admin/people/${bob.id}/browsers';
+      expect((await raw('DELETE', '$path/${script.id}', token: adminToken)).status, 404);
+      expect((await raw('DELETE', '$path/${listed.single['id']}', token: adminToken)).status, 204);
+      expect((await person(bob.id))['browsers'], isEmpty);
+      expect((await call('GET', '/api/v1/tasks', token: web)).status, 401);
+      expect((await call('GET', '/api/v1/tasks', token: script.token)).status, 200);
+    });
+  });
+
   group('the list and the numbers', () {
     test('shows each person with tasks, storage, devices and sign-ins', () async {
       final bobsScript = store.createApiToken(bob.id, 'script').token;
