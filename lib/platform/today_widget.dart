@@ -195,6 +195,20 @@ class TodayWidget with WidgetsBindingObserver {
   }
 }
 
+/// The widget's title was tapped: show the next list (Today, Next 7 days, Inbox) from what the phone has, then
+/// [sync] and draw it again with what arrived.
+Future<void> switchWidgetSource(Repo repo, {required Future<void> Function() redraw, required Future<void> Function() sync}) async {
+  final style = await WidgetStyle.load(repo);
+  await style.copyWith(source: style.source.next).save(repo);
+  await redraw();
+  try {
+    await sync();
+  } catch (_) {
+    // Offline: the list stays as it is until the next sync.
+  }
+  await redraw();
+}
+
 /// Runs in a background isolate when a task's circle is tapped in the widget (taskflow://complete?id=...).
 /// Opens its own database connection, completes the task with the same rules as the app, syncs, then redraws
 /// the widget and rebuilds the reminders (a completed task must not remind).
@@ -202,13 +216,18 @@ class TodayWidget with WidgetsBindingObserver {
 Future<void> widgetBackgroundCallback(Uri? uri) async {
   if (uri == null) return;
   if (uri.host == 'source') {
-    // The widget's title was tapped: show the next list (Today, Next 7 days, Inbox).
     final db = AppDatabase(driftDatabase(name: 'taskflow'));
     try {
       final repo = Repo(db);
-      final style = await WidgetStyle.load(repo);
-      await style.copyWith(source: style.source.next).save(repo);
-      await TodayWidget(repo).push();
+      final notifications = NotificationService(repo);
+      await switchWidgetSource(
+        repo,
+        redraw: TodayWidget(repo).push,
+        sync: () async {
+          await notifications.init();
+          await runBackgroundSync(repo: repo, tokens: SecureTokenStore(), alerts: notifications, reminders: notifications);
+        },
+      );
     } finally {
       await db.close();
     }

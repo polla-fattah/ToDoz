@@ -120,8 +120,37 @@ class ForegroundMark with WidgetsBindingObserver {
 const _uniqueName = 'taskflow.sync';
 const _taskName = 'sync';
 
-/// Android WorkManager: runs [backgroundSyncDispatcher] about every 15 minutes (the shortest Android allows)
-/// when there is a network connection, also after a restart of the phone.
+/// How long the timer waits between syncs while the app is closed. Android may run a sync later than this to
+/// save battery.
+const shortSyncEvery = Duration(minutes: 10);
+
+/// The job to book after [ranTask]. Android's repeating jobs cannot be closer than 15 minutes, so each run books
+/// one more run. It alternates between two names, because replacing a job under its own name would cancel the
+/// one that is running.
+({String unique, String task}) nextShortSync(String ranTask) =>
+    ranTask == 'sync.a' ? (unique: '$_uniqueName.b', task: 'sync.b') : (unique: '$_uniqueName.a', task: 'sync.a');
+
+/// Whether the timer goes on after a run that ended like this: not when there is nothing to sync with.
+bool keepsSyncing(BackgroundSyncOutcome outcome) => switch (outcome) {
+      BackgroundSyncOutcome.synced || BackgroundSyncOutcome.failed || BackgroundSyncOutcome.skippedAppOpen => true,
+      BackgroundSyncOutcome.notPaired || BackgroundSyncOutcome.signedOut || BackgroundSyncOutcome.switchedOff => false,
+    };
+
+/// Books the next run of the timer. The repeating job passes [ExistingWorkPolicy.keep], to restart a timer that
+/// stopped without pushing back one that is waiting.
+Future<void> _bookShortSync(String ranTask, ExistingWorkPolicy policy) {
+  final next = nextShortSync(ranTask);
+  return Workmanager().registerOneOffTask(
+    next.unique,
+    next.task,
+    initialDelay: shortSyncEvery,
+    constraints: Constraints(networkType: NetworkType.connected),
+    existingWorkPolicy: policy,
+  );
+}
+
+/// Android WorkManager: runs [backgroundSyncDispatcher] about every ten minutes (see [nextShortSync]) when there
+/// is a network connection. A repeating job every 15 minutes keeps that going, also after a restart of the phone.
 class WorkmanagerScheduler implements BackgroundScheduler {
   static bool get supported => !kIsWeb && Platform.isAndroid;
 
@@ -146,13 +175,16 @@ class WorkmanagerScheduler implements BackgroundScheduler {
       backoffPolicy: BackoffPolicy.exponential,
       backoffPolicyDelay: const Duration(minutes: 5),
     );
+    await _bookShortSync(_taskName, ExistingWorkPolicy.keep);
   }
 
   @override
   Future<void> disable() async {
     if (!supported) return;
     await _ensureInit();
-    await Workmanager().cancelByUniqueName(_uniqueName);
+    for (final name in [_uniqueName, '$_uniqueName.a', '$_uniqueName.b']) {
+      await Workmanager().cancelByUniqueName(name);
+    }
   }
 }
 
@@ -169,7 +201,7 @@ void backgroundSyncDispatcher() {
       await notifications.init();
       final docs = await getApplicationDocumentsDirectory();
       final attachments = AttachmentStore(repo, Directory(p.join(docs.path, 'TaskFlow', 'attachments')));
-      await runBackgroundSync(
+      final outcome = await runBackgroundSync(
         repo: repo,
         tokens: SecureTokenStore(),
         alerts: notifications,
@@ -178,6 +210,9 @@ void backgroundSyncDispatcher() {
       );
       await TodayWidget(repo).push(); // other devices may have changed today's tasks
       await syncGeofencesQuietly(repo); // ...and the places to watch
+      if (keepsSyncing(outcome)) {
+        await _bookShortSync(task, task == _taskName ? ExistingWorkPolicy.keep : ExistingWorkPolicy.replace);
+      }
       return true; // a failed pass is tried again at the next turn, not at once
     } catch (_) {
       return true;

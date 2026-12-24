@@ -249,7 +249,7 @@ class _PairedState extends State<_Paired> {
             builder: (context, snap) {
               final at = int.tryParse(snap.data ?? '');
               final last = at == null ? 'not yet' : _ago(DateTime.fromMillisecondsSinceEpoch(at));
-              return Text('About every 15 minutes when there is a connection, so changes from your other devices and notifications for shared projects arrive without opening ToDoz. Last time: $last.');
+              return Text('About every 10 minutes when there is a connection, so changes from your other devices and notifications for shared projects arrive without opening ToDoz. Last time: $last.');
             },
           ),
           value: s.backgroundSync,
