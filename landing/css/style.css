@@ -597,6 +597,7 @@ code {
 .download-platform { font-size: 1.15rem; font-weight: 700; color: var(--ink); }
 .download-meta { font-size: 0.9rem; color: var(--muted); text-wrap: balance; }
 .download-card .btn { margin-top: auto; }
+.download-actions { display: flex; flex-direction: column; align-items: stretch; gap: 0.6rem; margin-top: auto; }
 .download-more { margin-top: 1.25rem; color: var(--muted); font-size: 0.95rem; }
 
 /* Connect */
