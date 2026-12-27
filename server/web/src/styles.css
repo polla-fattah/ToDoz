@@ -252,20 +252,28 @@ kbd { font: 11px var(--font); padding: 1px 6px; border: 1px solid var(--border-s
 .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 40; animation: fade 0.15s var(--ease); }
 .panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); background: var(--bg); box-shadow: var(--shadow-lg); z-index: 41; display: flex; flex-direction: column; animation: slide 0.22s var(--ease); }
 .panel-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
-.panel-head .crumb { flex: 1; min-width: 0; }
+.panel-head .crumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding-left: 6px; font-weight: 500; }
+.panel-head .crumb .dot { width: 9px; height: 9px; border-radius: 50%; }
 .panel-body { flex: 1; overflow-y: auto; padding: 18px 20px 24px; }
 .title-row { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; }
 .title-row .check { margin-top: 5px; width: 22px; height: 22px; }
 .title-input { width: 100%; border: 0; background: none; outline: none; resize: none; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.3; padding: 2px 0; overflow: hidden; }
 .desc-input { width: 100%; margin: 6px 0 14px 34px; width: calc(100% - 34px); border: 0; background: none; outline: none; resize: none; color: var(--text-2); line-height: 1.5; min-height: 24px; padding: 2px 0; overflow: hidden; }
 .desc-input::placeholder, .title-input::placeholder { color: var(--text-3); }
-.props { display: grid; gap: 2px; margin: 0 0 18px 34px; }
-.prop { display: grid; grid-template-columns: 92px 1fr; align-items: center; min-height: 36px; }
-.prop > label { color: var(--text-3); font-size: 13px; }
-.prop-btn { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 30px; padding: 0 10px; margin-left: -10px; border-radius: 8px; font-weight: 500; transition: background 0.12s; }
-.prop-btn:hover { background: var(--bg-hover); }
-.prop-btn.empty { color: var(--text-3); font-weight: 400; }
-.prop-btn .dot { width: 9px; height: 9px; border-radius: 50%; }
+/* the lines of a task: one per question, in the same place on every task */
+.lines { margin: 0 0 8px; border-top: 1px solid var(--border); }
+.line { display: grid; grid-template-columns: 24px minmax(0, 1fr) 16px; gap: 10px; align-items: center; width: calc(100% + 40px); margin: 0 -20px; padding: 11px 20px; text-align: left; position: relative; transition: background 0.12s; }
+.line::after { content: ''; position: absolute; left: 20px; right: 20px; bottom: 0; border-bottom: 1px solid var(--border); }
+.line:hover:not(:disabled) { background: var(--bg-hover); }
+.line.active { background: var(--accent-soft); }
+.line:disabled { cursor: default; }
+.line > svg:first-child { align-self: start; margin: 1px 0 0 2px; color: var(--text-2); }
+.line-go { color: var(--text-3); }
+.line-text { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.line-main { font-weight: 500; white-space: pre-wrap; }
+.line-main .chip { display: inline; white-space: inherit; }
+.line.empty .line-main { color: var(--text-2); font-weight: 400; }
+.line-more { color: var(--text-2); font-size: 13px; }
 .section-title { display: flex; align-items: center; gap: 8px; margin: 20px 0 8px; font-weight: 600; font-size: 13px; }
 .section-title .n { color: var(--text-3); font-weight: 500; }
 .subtask { display: grid; grid-template-columns: 20px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
@@ -303,6 +311,43 @@ kbd { font: 11px var(--font); padding: 1px 6px; border: 1px solid var(--border-s
 .date-extras .row { display: flex; align-items: center; gap: 8px; }
 .date-extras .row > span { width: 64px; color: var(--text-3); font-size: 12px; }
 .date-extras input, .date-extras select { flex: 1; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle); outline: none; min-width: 0; }
+/* the editor a line opens: beside the task, or a sheet at the bottom of a small screen */
+.editor { width: 340px; padding: 14px 16px 16px; max-height: calc(100vh - 16px); overflow-y: auto; }
+.popover.sheet { left: 0; right: 0; bottom: 0; width: auto; max-height: 86vh; border-radius: 18px 18px 0 0; padding: 18px 20px calc(20px + env(safe-area-inset-bottom)); animation-name: rise; }
+.sheet-scrim { position: fixed; inset: 0; z-index: 59; background: var(--scrim); }
+.editor-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.editor-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.editor-done { padding: 6px 8px; margin-right: -8px; border-radius: 8px; color: var(--accent-text); font-weight: 600; }
+.editor-done:hover { background: var(--bg-hover); }
+.editor-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 28px; gap: 10px; align-items: center; width: 100%; min-height: 44px; border-bottom: 1px solid var(--border); text-align: left; }
+.editor-row > svg { color: var(--text-2); }
+.editor-row.off { opacity: 0.5; }
+.editor-row.add { grid-template-columns: 20px 1fr; color: var(--accent-text); font-weight: 500; }
+.editor-row.add > svg { color: inherit; }
+.editor-row.add:hover { background: var(--bg-hover); }
+.editor-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; text-align: left; }
+.editor-main .val { color: var(--accent-text); font-weight: 500; text-align: right; }
+.editor-main .val.none { color: var(--text-2); font-weight: 400; }
+.editor-main input.val, .editor-main select.val { flex: 1; min-width: 0; height: 32px; border: 0; background: none; font: inherit; }
+.editor-main select.val { text-align-last: right; cursor: pointer; }
+.editor-main select.val option { color: var(--text); background: var(--bg); }
+.editor-main input.val { flex: none; }
+.editor-open { padding: 8px 0 10px; border-bottom: 1px solid var(--border); }
+.popover .cal-head { display: flex; }
+.editor-form { display: flex; align-items: center; gap: 10px; padding: 6px 10px 2px; }
+.editor-form input { flex: 1; height: 32px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-subtle); }
+.editor-how { display: grid; gap: 8px; margin-top: 14px; color: var(--text-2); font-size: 13px; }
+.editor .seg { display: grid; grid-template-columns: 1fr 1fr; }
+.editor .seg button { justify-content: center; }
+.editor-open .seg { margin-bottom: 8px; }
+.editor-switch { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-top: 4px; cursor: pointer; }
+.editor-switch input { appearance: none; width: 38px; height: 22px; margin: 0; border-radius: 11px; background: var(--border-strong); position: relative; cursor: pointer; transition: background 0.12s; }
+.editor-switch input::before { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.12s; }
+.editor-switch input:checked { background: var(--accent); }
+.editor-switch input:checked::before { transform: translateX(16px); }
+.editor-note { margin: 10px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.place-form { display: grid; gap: 4px; justify-items: start; }
+.menu-item.in-project { padding-left: 35px; }
 .prio-opt .flag { width: 16px; height: 16px; }
 
 /* ---------------------------------------------------------------- modal, palette */
@@ -364,7 +409,6 @@ kbd { font: 11px var(--font); padding: 1px 6px; border: 1px solid var(--border-s
   .banner { margin: 0 16px 8px; }
   .row-actions { opacity: 1; }
   .handle { opacity: 0.6; }
-  .prop { grid-template-columns: 80px 1fr; }
   .modal-wrap { padding-top: 6vh; }
 }
 

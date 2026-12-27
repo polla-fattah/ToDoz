@@ -17,6 +17,11 @@ export function applyPatch(task: Task, patch: TaskPatch): Task {
   if (patch.priority !== undefined) next.priority = patch.priority;
   if (patch.labels !== undefined) next.labels = patch.labels;
   if ('duration_minutes' in patch) next.duration_minutes = patch.duration_minutes ?? null;
+  if ('deadline' in patch) next.deadline = patch.deadline ?? null;
+  if (patch.reminders !== undefined) next.reminders = patch.reminders;
+  if (patch.place_reminders !== undefined) next.place_reminders = patch.place_reminders;
+  if (patch.alert_mode !== undefined) next.alert_mode = patch.alert_mode;
+  if (patch.speak_title !== undefined) next.speak_title = patch.speak_title;
   if ('due_date' in patch || 'due_time' in patch || 'recurrence' in patch) {
     const date = 'due_date' in patch ? (patch.due_date ?? null) : (task.due?.date ?? null);
     const due: Due | null = date

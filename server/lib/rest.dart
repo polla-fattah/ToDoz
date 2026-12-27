@@ -232,6 +232,12 @@ void registerRest(Router router, RestContext c) {
         return {'reminders': m.reminders(task)};
       }));
 
+  router.get('/api/v1/places', (Request r) => run(r, write: false, f: (m, _) => {'places': m.places()}));
+
+  /// Saves a place for reminders: `name`, and `lat` with `lng` or a full Google Maps link as `url`. One that is saved
+  /// already comes back as it is.
+  router.post('/api/v1/places', (Request r) => run(r, write: true, okStatus: 201, f: (m, b) => m.createPlace(b)));
+
   router.get('/api/v1/completed', (Request r) => run(r, write: false, f: (m, _) {
         DateTime? date(String name) {
           final v = q(r, name);

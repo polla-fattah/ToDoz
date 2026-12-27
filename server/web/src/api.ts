@@ -1,5 +1,5 @@
 import type { Person, ServerStats } from './lib/people';
-import type { Comment, CompletedItem, Label, Project, QuickPreview, Section, Task, TaskPatch } from './types';
+import type { Comment, CompletedItem, Label, Place, Project, QuickPreview, Section, Task, TaskPatch } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -140,6 +140,9 @@ export const api = {
 
   createComment: (taskId: string, content: string) => request<Comment>('POST', '/api/v1/comments', { task_id: taskId, content }),
   deleteComment: (id: string) => request<void>('DELETE', `/api/v1/comments/${enc(id)}`),
+
+  places: () => request<{ places: Place[] }>('GET', '/api/v1/places').then((r) => r.places),
+  createPlace: (name: string, url: string) => request<Place>('POST', '/api/v1/places', { name, url }),
 
   createProject: (name: string) => request<Project>('POST', '/api/v1/projects', { name }),
   createSection: (projectId: string, name: string) => request<Section>('POST', '/api/v1/sections', { project_id: projectId, name }),

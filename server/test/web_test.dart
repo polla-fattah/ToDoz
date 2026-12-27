@@ -254,10 +254,75 @@ void main() {
       expect(task['due']['time'], '17:00');
     });
 
+    test('reminders can be changed as a list, and a bad one is refused', () async {
+      final id = (await call('POST', '/api/v1/tasks', token: t, body: {'title': 'Pay rent', 'due_date': '2026-10-20', 'due_time': '17:00', 'reminders': ['30m']})).json['id'] as String;
+      final kept = ((await call('GET', '/api/v1/reminders?task_id=$id', token: t)).json['reminders'] as List).single as Map;
+      final more = await call('POST', '/api/v1/tasks/$id', token: t, body: {'reminders': ['30m', '1 hour before']});
+      expect(more.json['reminders'], ['30m', '60m']);
+      final after = (await call('GET', '/api/v1/reminders?task_id=$id', token: t)).json['reminders'] as List;
+      expect((after.first as Map)['id'], kept['id'], reason: 'one that stays is not made again');
+      expect((await call('POST', '/api/v1/tasks/$id', token: t, body: {'title': 'Pay the rent'})).json['reminders'], ['30m', '60m'], reason: 'left alone when not named');
+      expect((await call('POST', '/api/v1/tasks/$id', token: t, body: {'reminders': ['whenever']})).status, 400);
+      expect((await call('POST', '/api/v1/tasks/$id', token: t, body: {'reminders': <String>[]})).json['reminders'], isEmpty);
+    });
+
+    test('places can be listed and made, and a task takes several place reminders', () async {
+      expect((await call('GET', '/api/v1/places', token: t)).json['places'], isEmpty);
+      final office = await call('POST', '/api/v1/places', token: t, body: {'name': 'Office', 'lat': 36.19, 'lng': 43.96});
+      expect(office.status, 201, reason: office.text);
+      final again = await call('POST', '/api/v1/places', token: t, body: {'name': 'office', 'lat': 36.19, 'lng': 43.96});
+      expect(again.json['id'], office.json['id'], reason: 'the same place is not saved twice');
+      final hotel = await call('POST', '/api/v1/places', token: t, body: {'name': 'Hotel', 'url': 'https://www.google.com/maps/place/Ramada/@36.1918633,43.9553303,17z'});
+      expect(hotel.status, 201, reason: hotel.text);
+      expect((await call('GET', '/api/v1/places', token: t)).json['places'], hasLength(2));
+
+      final id = (await call('POST', '/api/v1/tasks', token: t, body: {'title': 'Talk to Sam'})).json['id'] as String;
+      final both = [
+        {'place_id': office.json['id'], 'trigger': 'enter'},
+        {'place_id': hotel.json['id'], 'trigger': 'exit'},
+      ];
+      final set = await call('POST', '/api/v1/tasks/$id', token: t, body: {'place_reminders': both});
+      expect(set.status, 200, reason: set.text);
+      expect(set.json['place_reminders'], unorderedEquals([{...both[0], 'name': 'Office'}, {...both[1], 'name': 'Hotel'}]));
+      final one = await call('POST', '/api/v1/tasks/$id', token: t, body: {'place_reminders': [both[1]]});
+      expect(one.json['place_reminders'], [{...both[1], 'name': 'Hotel'}]);
+      expect((await call('POST', '/api/v1/tasks/$id', token: t, body: {'place_reminders': <Object>[]})).json['place_reminders'], isEmpty);
+    });
+
+    test('a place needs a name and a point, and a reminder needs a place that exists', () async {
+      for (final bad in [
+        {'name': 'Office'},
+        {'name': ' ', 'lat': 36.19, 'lng': 43.96},
+        {'name': 'Mars', 'lat': 123, 'lng': 0},
+        {'name': 'Short', 'url': 'https://maps.app.goo.gl/abc'},
+      ]) {
+        expect((await call('POST', '/api/v1/places', token: t, body: bad)).status, 400, reason: '$bad');
+      }
+      final id = (await call('POST', '/api/v1/tasks', token: t, body: {'title': 'Talk to Sam'})).json['id'] as String;
+      final hers = (await call('POST', '/api/v1/places', token: t, body: {'name': 'Office', 'lat': 36.19, 'lng': 43.96})).json['id'];
+      expect((await call('POST', '/api/v1/tasks/$id', token: t, body: {'place_reminders': [{'place_id': 'nope', 'trigger': 'enter'}]})).status, 404);
+      expect((await call('POST', '/api/v1/tasks/$id', token: t, body: {'place_reminders': [{'place_id': hers, 'trigger': 'near'}]})).status, 400);
+      final tb = await signIn(bob);
+      expect((await call('GET', '/api/v1/places', token: tb)).json['places'], isEmpty);
+    });
+
     test('uses the project it is given when the line names none, and the Inbox otherwise', () async {
       final p = (await call('POST', '/api/v1/projects', token: t, body: {'name': 'Work'})).json['id'] as String;
       expect((await call('POST', '/api/v1/quick-add', token: t, body: {'text': 'Write report', 'project_id': p})).json['project_id'], p);
       expect((await call('POST', '/api/v1/quick-add', token: t, body: {'text': 'Buy milk'})).json['project_id'], 'inbox');
+    });
+
+    test('keeps the reminders in the line, for the browser and for the other devices', () async {
+      final r = await call('POST', '/api/v1/quick-add', token: t, body: {'text': 'Call mum tomorrow 17:00 !30 min before !9am', 'today': '2026-10-19T09:30'});
+      expect(r.status, 201, reason: r.text);
+      expect(r.json['title'], 'Call mum');
+      expect(r.json['reminders'], ['30m', '09:00']);
+      final id = r.json['id'] as String;
+      final listed = (await call('GET', '/api/v1/reminders?task_id=$id', token: t)).json['reminders'] as List;
+      expect([for (final x in listed) (x as Map)['spec']], ['30m', '09:00']);
+      final device = (await call('POST', '/v1/pair', body: {'code': store.createInvite(alice.id), 'deviceName': 'Phone'})).json['token'] as String;
+      final sync = await call('POST', '/v1/sync', token: device, body: {'schema': 1, 'cursor': 0, 'changes': <Object>[]});
+      expect(sync.text, contains('"30m"'));
     });
 
     test('refuses an empty line, a bad clock, a missing project, and does nothing for a read-only token', () async {
@@ -393,6 +458,11 @@ void main() {
       expect(line.substring(p1['start'] as int, p1['end'] as int), 'p1');
       expect(tokens.map((x) => x['kind']), containsAll(['date', 'time', 'priority', 'label', 'project', 'section']));
       expect((await call('GET', '/api/v1/tasks', token: t)).json['tasks'], isEmpty);
+    });
+
+    test('says which reminders the line sets', () async {
+      final r = await call('POST', '/api/v1/quick-add/parse', token: t, body: {'text': 'Call mum tomorrow 17:00 !30 min before', 'today': '2026-10-19T09:30'});
+      expect(r.json['reminders'], ['30m']);
     });
 
     test('an unknown project or section is marked as not known (the app offers to create it)', () async {

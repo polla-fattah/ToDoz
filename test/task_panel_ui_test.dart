@@ -103,6 +103,25 @@ void main() {
     await finish(tester);
   }, variant: computers);
 
+  testWidgets('an editor opens beside its line in the pane, and as a sheet on a narrow window', (tester) async {
+    for (final (size, beside) in [(const Size(1280, 900), true), (const Size(400, 800), false)]) {
+      await start(tester, size: size);
+      await open(tester);
+      await tester.tap(find.byKey(const Key('line-when')));
+      await settle(tester);
+      await settle(tester);
+      final row = tester.getRect(find.text('Takes'));
+      expect(row.right < tester.getRect(find.byKey(const Key('line-when'))).left, beside);
+      if (!beside) expect(tester.getRect(find.byType(BottomSheet)).bottom, 800.0);
+      await tester.tap(find.text('Done'));
+      await settle(tester);
+      await settle(tester);
+      expect(find.text('Takes'), findsNothing);
+      expect(find.byType(TaskDetailPage), findsOneWidget);
+      await finish(tester);
+    }
+  }, variant: computers);
+
   testWidgets('a wide Android screen keeps the page it had: beside the sidebar, not a pane', (tester) async {
     await start(tester); // 1280 wide: a tablet, or a phone held sideways
     await open(tester);

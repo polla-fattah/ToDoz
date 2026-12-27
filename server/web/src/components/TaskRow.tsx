@@ -2,8 +2,9 @@ import { useRef, useState, type CSSProperties, type HTMLAttributes } from 'react
 import { useDraggable } from '@dnd-kit/core';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Calendar, Check, GripVertical, ListTree, Pencil, Repeat, Tag } from 'lucide-react';
-import { dueText, dueTone } from '../lib/dates';
+import { Calendar, Check, GripVertical, Flag, ListTree, Pencil, Repeat, Tag, Timer } from 'lucide-react';
+import { dayLabel, dueText, dueTone, todayIso } from '../lib/dates';
+import { durationText } from '../lib/lines';
 import { useData } from '../state/data';
 import { usePrefs } from '../state/prefs';
 import { useUi } from '../state/ui';
@@ -28,7 +29,7 @@ function Meta({ task, showProject }: { task: Task; showProject?: boolean }) {
   const { use24h } = usePrefs();
   const subs = tasks.filter((t) => t.parent_id === task.id).length;
   const project = projectById(task.project_id);
-  const has = task.due || subs || task.labels.length || showProject;
+  const has = task.due || task.deadline || task.duration_minutes || subs || task.labels.length || showProject;
   if (!has) return null;
   return (
     <div className="meta">
@@ -36,6 +37,16 @@ function Meta({ task, showProject }: { task: Task; showProject?: boolean }) {
         <span className={`chip ${dueTone(task.due.date)}`}>
           {task.due.recurrence ? <Repeat size={12} /> : <Calendar size={12} />}
           {dueText(task.due, use24h)}
+        </span>
+      )}
+      {task.deadline && (
+        <span className={`chip ${task.deadline < todayIso() ? 'overdue' : ''}`}>
+          <Flag size={12} /> Deadline {dayLabel(task.deadline)}
+        </span>
+      )}
+      {task.duration_minutes && (
+        <span className="chip">
+          <Timer size={12} /> {durationText(task.duration_minutes)}
         </span>
       )}
       {subs > 0 && (

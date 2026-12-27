@@ -215,7 +215,9 @@ void main() {
       await start(tester, phone);
       await tester.tap(find.text('Talk to Sam'));
       await settle(tester);
-      await tester.scrollUntilVisible(find.byKey(const Key('alert-alarm')), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.byKey(const Key('line-remind')));
+      await settle(tester);
+      await settle(tester);
       expect(find.byKey(const Key('alert-speak')), findsNothing);
       await tester.tap(find.byKey(const Key('alert-alarm')));
       await settle(tester);

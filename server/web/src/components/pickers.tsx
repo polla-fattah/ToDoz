@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Ban, CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, Flag, Hash, Inbox, Plus, Sofa, Sun } from 'lucide-react';
 import { addDays, isoDate, monthGrid, nextMonday, parseIso, todayIso } from '../lib/dates';
 import { projectColour, weekdayShort } from '../lib/tasks';
@@ -11,7 +11,7 @@ export const priorityColour = (p: Priority) => `var(--p${p})`;
 
 /* ---------------------------------------------------------------- date */
 
-const REPEATS: [string, string][] = [
+export const REPEATS: [string, string][] = [
   ['', 'Does not repeat'],
   ['every day', 'Every day'],
   ['every workday', 'Every workday'],
@@ -26,44 +26,41 @@ export interface DateChange {
   recurrence?: string | null;
 }
 
-export function DatePopover({ anchor, due, onChange, onClose }: { anchor: HTMLElement | null; due: Due | null; onChange: (c: DateChange) => void; onClose: () => void }) {
+/** Today, tomorrow, this weekend, next week. */
+export function QuickDates({ onPick }: { onPick: (iso: string) => void }) {
   const today = todayIso();
-  const shown = due ? parseIso(due.date) : new Date();
-  const [month, setMonth] = useState({ y: shown.getFullYear(), m: shown.getMonth() });
-  const cells = useMemo(() => monthGrid(month.y, month.m), [month]);
-  const title = new Date(month.y, month.m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-  const step = (n: number) => setMonth(({ y, m }) => ({ y: m + n < 0 ? y - 1 : m + n > 11 ? y + 1 : y, m: (m + n + 12) % 12 }));
-  const pick = (iso: string | null) => {
-    onChange({ due_date: iso });
-    onClose();
-  };
   const mondayAfter = nextMonday(today);
   const weekend = (() => {
     const d = parseIso(today);
     return isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)));
   })();
-  const customRepeat = due?.recurrence && !REPEATS.some(([v]) => v === due.recurrence);
-
   return (
-    <Popover anchor={anchor} onClose={onClose} className="date-pop">
-      <button className="quick-date" onClick={() => pick(today)}>
+    <>
+      <button className="quick-date" onClick={() => onPick(today)}>
         <Sun size={16} color="var(--ok)" /> Today <span className="right">{weekdayShort(today)}</span>
       </button>
-      <button className="quick-date" onClick={() => pick(addDays(today, 1))}>
+      <button className="quick-date" onClick={() => onPick(addDays(today, 1))}>
         <CalendarPlus size={16} color="var(--warn)" /> Tomorrow <span className="right">{weekdayShort(addDays(today, 1))}</span>
       </button>
-      <button className="quick-date" onClick={() => pick(weekend)}>
+      <button className="quick-date" onClick={() => onPick(weekend)}>
         <Sofa size={16} color="var(--accent-text)" /> This weekend <span className="right">{weekdayShort(weekend)}</span>
       </button>
-      <button className="quick-date" onClick={() => pick(mondayAfter)}>
+      <button className="quick-date" onClick={() => onPick(mondayAfter)}>
         <CalendarDays size={16} color="var(--accent-text)" /> Next week <span className="right">{weekdayShort(mondayAfter)}</span>
       </button>
-      {due && (
-        <button className="quick-date" onClick={() => pick(null)}>
-          <Ban size={16} color="var(--text-3)" /> No date
-        </button>
-      )}
-      <div className="menu-sep" />
+    </>
+  );
+}
+
+export function MonthPicker({ value, onPick }: { value: string | null; onPick: (iso: string) => void }) {
+  const today = todayIso();
+  const shown = value ? parseIso(value) : new Date();
+  const [month, setMonth] = useState({ y: shown.getFullYear(), m: shown.getMonth() });
+  const cells = useMemo(() => monthGrid(month.y, month.m), [month]);
+  const title = new Date(month.y, month.m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const step = (n: number) => setMonth(({ y, m }) => ({ y: m + n < 0 ? y - 1 : m + n > 11 ? y + 1 : y, m: (m + n + 12) % 12 }));
+  return (
+    <>
       <div className="cal-head">
         <span>{title}</span>
         <span>
@@ -83,14 +80,35 @@ export function DatePopover({ anchor, due, onChange, onClose }: { anchor: HTMLEl
         ))}
         {cells.map((iso) => {
           const d = parseIso(iso);
-          const cls = ['cal-day', d.getMonth() !== month.m ? 'dim' : '', iso === today ? 'today' : '', iso === due?.date ? 'sel' : ''].join(' ');
+          const cls = ['cal-day', d.getMonth() !== month.m ? 'dim' : '', iso === today ? 'today' : '', iso === value ? 'sel' : ''].join(' ');
           return (
-            <button key={iso} className={cls} onClick={() => pick(iso)} aria-label={iso}>
+            <button key={iso} className={cls} onClick={() => onPick(iso)} aria-label={iso}>
               {d.getDate()}
             </button>
           );
         })}
       </div>
+    </>
+  );
+}
+
+export function DatePopover({ anchor, due, onChange, onClose }: { anchor: HTMLElement | null; due: Due | null; onChange: (c: DateChange) => void; onClose: () => void }) {
+  const pick = (iso: string | null) => {
+    onChange({ due_date: iso });
+    onClose();
+  };
+  const customRepeat = due?.recurrence && !REPEATS.some(([v]) => v === due.recurrence);
+
+  return (
+    <Popover anchor={anchor} onClose={onClose} className="date-pop">
+      <QuickDates onPick={pick} />
+      {due && (
+        <button className="quick-date" onClick={() => pick(null)}>
+          <Ban size={16} color="var(--text-3)" /> No date
+        </button>
+      )}
+      <div className="menu-sep" />
+      <MonthPicker value={due?.date ?? null} onPick={pick} />
       <div className="date-extras">
         <div className="row">
           <span>Time</span>
@@ -146,26 +164,35 @@ export function ProjectDot({ project }: { project: Project | undefined }) {
   return project?.is_inbox ? <Inbox size={14} color="var(--accent-text)" /> : <span className="dot" style={{ background: projectColour(project) }} />;
 }
 
-export function ProjectMenu({ anchor, value, onPick, onClose }: { anchor: HTMLElement | null; value: string; onPick: (id: string) => void; onClose: () => void }) {
-  const { projects } = useData();
+/** Moves a task to a project, or to a section of the project it is in. */
+export function ProjectMenu({ anchor, value, section, onPick, onClose }: { anchor: HTMLElement | null; value: string; section: string | null; onPick: (projectId: string, sectionId: string | null) => void; onClose: () => void }) {
+  const { projects, sections } = useData();
   const [q, setQ] = useState('');
   const list = projects.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const pick = (projectId: string, sectionId: string | null) => {
+    onPick(projectId, sectionId);
+    onClose();
+  };
   return (
     <Popover anchor={anchor} onClose={onClose}>
       <input className="menu-input" autoFocus placeholder="Move to project…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="menu-list">
         {list.map((p) => (
-          <button
-            key={p.id}
-            className="menu-item"
-            onClick={() => {
-              onPick(p.id);
-              onClose();
-            }}
-          >
-            {p.is_inbox ? <Inbox size={15} color="var(--accent-text)" /> : <Hash size={15} color={projectColour(p)} />} {p.name}
-            {p.id === value && <Check size={15} className="right" />}
-          </button>
+          <Fragment key={p.id}>
+            <button className="menu-item" onClick={() => pick(p.id, null)}>
+              {p.is_inbox ? <Inbox size={15} color="var(--accent-text)" /> : <Hash size={15} color={projectColour(p)} />} {p.name}
+              {p.id === value && !section && <Check size={15} className="right" />}
+            </button>
+            {p.id === value &&
+              sections
+                .filter((s) => s.project_id === p.id)
+                .map((s) => (
+                  <button key={s.id} className="menu-item in-project" onClick={() => pick(p.id, s.id)}>
+                    {s.name}
+                    {s.id === section && <Check size={15} className="right" />}
+                  </button>
+                ))}
+          </Fragment>
         ))}
         {!list.length && <div className="palette-empty">No project like that.</div>}
       </div>

@@ -7,38 +7,39 @@ import 'notification_controls.dart';
 
 /// Chooses how a task's reminders alert: a notification, or an alarm that rings until it is answered (and can read
 /// the title aloud). Choosing the alarm asks for what the phone needs to let it ring.
-class AlertChips extends StatelessWidget {
-  const AlertChips({super.key, required this.alert, required this.onChanged});
+class AlertChoice extends StatelessWidget {
+  const AlertChoice({super.key, required this.alert, required this.onChanged});
 
   final TaskAlert alert;
   final ValueChanged<TaskAlert> onChanged;
 
   @override
-  Widget build(BuildContext context) => Wrap(spacing: 6, runSpacing: 4, children: [
-        ChoiceChip(
-          key: const Key('alert-notification'),
-          label: const Text('Notification'),
-          selected: !alert.rings,
-          onSelected: (_) => onChanged(const TaskAlert()),
-        ),
-        ChoiceChip(
-          key: const Key('alert-alarm'),
-          avatar: const Icon(Icons.alarm, size: 16),
-          showCheckmark: false,
-          label: const Text('Alarm'),
-          selected: alert.rings,
-          onSelected: (_) {
-            if (alert.rings) return;
-            onChanged(const TaskAlert(mode: AlertMode.alarm));
-            prepareAlarms(context);
-          },
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Remind me with', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<AlertMode>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: AlertMode.notification, label: Text('Notification', key: Key('alert-notification'))),
+              ButtonSegment(value: AlertMode.alarm, label: Text('Alarm', key: Key('alert-alarm'))),
+            ],
+            selected: {alert.mode},
+            onSelectionChanged: (s) {
+              if (s.first == alert.mode) return;
+              onChanged(TaskAlert(mode: s.first));
+              if (s.first == AlertMode.alarm) prepareAlarms(context);
+            },
+          ),
         ),
         if (alert.rings)
-          FilterChip(
+          SwitchListTile(
             key: const Key('alert-speak'),
-            label: const Text('Read aloud'),
-            selected: alert.speakTitle,
-            onSelected: (on) => onChanged(TaskAlert(mode: AlertMode.alarm, speakTitle: on)),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Read the task aloud'),
+            value: alert.speakTitle,
+            onChanged: (on) => onChanged(TaskAlert(mode: AlertMode.alarm, speakTitle: on)),
           ),
       ]);
 }

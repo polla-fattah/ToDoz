@@ -52,6 +52,7 @@ In the app: Settings, Sync, enter `https://sync.example.com` (or just the name),
 - **Calendar feed:** a secret `/ical/<token>.ics` address with a person's dated tasks, for any calendar app that can subscribe to a link.
 - **Google Calendar** (two-way, optional): needs your own Google OAuth client; steps in `deploy/DEPLOY.md`. Tested against a fake Google only.
 - **Places and alarms on a task:** REST and the MCP tools (`add_task`, `update_task`, `bulk_create_tasks`, `bulk_update_tasks`) take `location` (`{"name", "lat", "lng", "radius_m": 250, "trigger": "enter"}`, a Google Maps `url` instead of the numbers, or just the `name` of a saved place; `null` removes it), `alert_mode` (`notification` or `alarm`) and `speak_title`. Tasks from before these fields read as `location: null` and `alert_mode: "notification"`. An app that does not know a field is never sent it.
+- **Reminders at a time:** REST tasks have `reminders`, a list such as `["30m", "14:00"]`: minutes before the due time, or a time on the due day. Creating or updating a task takes the same list, and it replaces the one the task has. A Quick Add line sets them with `!30 min before`. `place_reminders` works the same way for places: a list of `{"place_id", "trigger"}`, with the saved places at `GET` and `POST /api/v1/places`.
 - **Sharing projects:** invitation codes, roles (owner, admin, member, viewer), assignment, comments and reactions. Shared rows are copied into each member's own space; personal fields (reminders, labels and the like) are not shared.
 
 ## Security notes

@@ -70,7 +70,9 @@ void main() {
   Future<void> openTask(WidgetTester tester) async {
     await tester.tap(find.text('Talk to Sam'));
     await settle(tester);
-    await tester.scrollUntilVisible(find.widgetWithText(ActionChip, 'Location'), 300, scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.byKey(const Key('line-remind')));
+    await settle(tester);
+    await settle(tester);
   }
 
   testWidgets('the Places screen starts empty, and a place made there is listed', (tester) async {
@@ -156,14 +158,14 @@ void main() {
   testWidgets('on a task: choose "when I arrive", make a new place on the spot, and the reminder is there', (tester) async {
     await start(tester);
     await openTask(tester);
-    await tester.tap(find.widgetWithText(ActionChip, 'Location'));
+    await tester.tap(find.text('At a place'));
     await settle(tester);
     expect(find.text('When I arrive'), findsOneWidget);
     expect(find.text('When I leave'), findsOneWidget);
     await tester.tap(find.text('New place…'));
     await settle(tester);
     await fillPlace(tester, name: 'Work');
-    expect(find.widgetWithText(InputChip, 'Work · When I arrive'), findsOneWidget);
+    expect(find.text('When I arrive at Work'), findsNWidgets(2)); // in the editor, and on the line behind it
     final list = await tester.runAsync(() => repo.watchLocationReminders(task).first);
     expect(list!.single.kind, 'arrive');
     await finish(tester);
@@ -174,17 +176,17 @@ void main() {
       await repo.createPlace(name: 'Home', latitude: 36.2, longitude: 44.0);
     });
     await openTask(tester);
-    await tester.tap(find.widgetWithText(ActionChip, 'Location'));
+    await tester.tap(find.text('At a place'));
     await settle(tester);
     await tester.tap(find.text('When I leave'));
     await tester.pump();
     await tester.tap(find.text('Home'));
     await settle(tester);
-    expect(find.widgetWithText(InputChip, 'Home · When I leave'), findsOneWidget);
+    expect(find.text('When I leave Home'), findsNWidgets(2));
 
-    await tester.tap(find.descendant(of: find.widgetWithText(InputChip, 'Home · When I leave'), matching: find.byType(Icon)).last);
+    await tester.tap(find.byTooltip('Remove When I leave Home'));
     await settle(tester);
-    expect(find.widgetWithText(InputChip, 'Home · When I leave'), findsNothing);
+    expect(find.text('When I leave Home'), findsNothing);
     expect(await tester.runAsync(() => repo.watchLocationReminders(task).first), isEmpty);
     await finish(tester);
   });
