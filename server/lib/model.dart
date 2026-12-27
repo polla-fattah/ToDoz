@@ -10,6 +10,7 @@ library;
 import 'dart:math';
 
 import 'package:taskflow_core/date_parser.dart';
+import 'package:taskflow_core/location.dart';
 import 'package:taskflow_core/quick_add.dart';
 import 'package:taskflow_core/recurrence.dart';
 import 'package:taskflow_core/reminder.dart';
@@ -45,7 +46,10 @@ class UserModel {
 
   Rows table(String name) => _data.putIfAbsent(name, () => {});
 
-  void reload() => _data = store.snapshot(userId);
+  void reload() {
+    _data = store.snapshot(userId);
+    _placesOf = null;
+  }
 
   DateTime get now => store.now;
   int get _nowSec => now.millisecondsSinceEpoch ~/ 1000;
@@ -80,8 +84,44 @@ class UserModel {
     return out..sort();
   }
 
+  /// The live location reminders of every task, oldest first, looked up once until the data changes.
+  Map<String, List<({String id, String placeId, LocationTrigger trigger})>>? _placesOf;
+
+  List<({String id, String placeId, LocationTrigger trigger})> _locationReminders(String taskId) {
+    var all = _placesOf;
+    if (all == null) {
+      final rows = [
+        for (final e in table('location_reminders').entries)
+          if (_live(e.value) && e.value['task_id'] is String && _live(_row('places', '${e.value['place_id']}'))) e,
+      ]..sort((a, b) {
+          final c = ((a.value['created_at'] as int?) ?? 0).compareTo((b.value['created_at'] as int?) ?? 0);
+          return c != 0 ? c : a.key.compareTo(b.key);
+        });
+      all = _placesOf = {};
+      for (final e in rows) {
+        final trigger = LocationTrigger.decode(e.value['kind'] as String?);
+        if (trigger == null) continue;
+        all.putIfAbsent(e.value['task_id'] as String, () => []).add((id: e.key, placeId: e.value['place_id'] as String, trigger: trigger));
+      }
+    }
+    return all[taskId] ?? const [];
+  }
+
+  /// The places a task reminds at, as callers see them. The apps can give a task more than one.
+  List<Map<String, Object?>> locationsOf(String taskId) => [
+        for (final r in _locationReminders(taskId))
+          {
+            'name': _row('places', r.placeId)!['name'],
+            'lat': _row('places', r.placeId)!['latitude'],
+            'lng': _row('places', r.placeId)!['longitude'],
+            'radius_m': _row('places', r.placeId)!['radius_meters'] ?? defaultRadiusMeters,
+            'trigger': r.trigger == LocationTrigger.arrive ? 'enter' : 'exit',
+          },
+      ];
+
   Map<String, Object?> taskView(String id) {
     final t = _row('tasks', id)!;
+    final places = locationsOf(id);
     final due = t['due_date'] as String?;
     return {
       'id': id,
@@ -96,6 +136,10 @@ class UserModel {
       'due': due == null ? null : {'date': due, 'time': t['due_time'], 'recurrence': t['recurrence']},
       'deadline': t['deadline'],
       'duration_minutes': t['duration_minutes'],
+      'location': places.firstOrNull,
+      if (places.length > 1) 'locations': places,
+      'alert_mode': TaskAlert.of(t['alert_mode'] as String?).mode.name,
+      'speak_title': t['speak_title'] == 1,
       'is_completed': t['completed_at'] != null,
       'completed_at': t['completed_at'] == null ? null : _iso(t['completed_at']),
       'created_at': _iso(t['created_at']),
@@ -318,13 +362,160 @@ class UserModel {
         FieldEdit('labels', id, 'updated_at', _nowSec),
       ];
 
+  /// The edits that give [taskId] exactly the location reminder [raw] asks for: null takes all of them off, an object
+  /// (`name`, `lat`, `lng`, `radius_m`, `trigger`, or a Google Maps link as `url`) leaves that one. What is left out
+  /// comes from the saved place of that name, or, with no place given at all, from the reminder the task has.
+  List<FieldEdit> _locationEdits(String taskId, Object? raw) {
+    final have = _locationReminders(taskId);
+    final edits = <FieldEdit>[];
+    void drop(String id) => edits.add(FieldEdit('location_reminders', id, presentColumn, false));
+    if (raw == null) {
+      for (final r in have) {
+        drop(r.id);
+      }
+      return edits;
+    }
+    if (raw is! Map) throw ModelError(400, 'location must be an object like {"name": "Work", "lat": 36.19, "lng": 43.96}, or null');
+    const known = {'name', 'lat', 'lng', 'radius_m', 'trigger', 'url'};
+    for (final k in raw.keys) {
+      if (!known.contains(k)) throw ModelError(400, 'location has no field "$k"; it takes ${known.join(', ')}');
+    }
+
+    double? number(String key) {
+      final v = raw[key];
+      if (v == null) return null;
+      if (v is! num) throw ModelError(400, 'location.$key must be a number');
+      return v.toDouble();
+    }
+
+    String? text(String key) {
+      final v = raw[key];
+      if (v == null) return null;
+      if (v is! String || v.trim().isEmpty || v.length > 4000) throw ModelError(400, 'location.$key must be text');
+      return v.trim();
+    }
+
+    var name = text('name');
+    if (name != null && name.length > 200) throw ModelError(400, 'location.name is limited to 200 characters');
+    var lat = number('lat'), lng = number('lng');
+    if ((lat == null) != (lng == null)) throw ModelError(400, 'location needs both lat and lng');
+    final radius = raw['radius_m'];
+    if (radius != null && (radius is! num || radius != radius.roundToDouble() || radius < minRadiusMeters || radius > maxRadiusMeters)) {
+      throw ModelError(400, 'location.radius_m must be a whole number of metres from $minRadiusMeters to $maxRadiusMeters');
+    }
+    final wantedRadius = (radius as num?)?.toInt();
+    final trigger = switch (raw['trigger']) {
+      null => null,
+      'enter' => LocationTrigger.arrive,
+      'exit' => LocationTrigger.leave,
+      _ => throw ModelError(400, 'location.trigger must be "enter" or "exit"'),
+    };
+
+    final url = text('url');
+    if (url != null && lat == null) {
+      if (isShortMapLink(url)) {
+        throw ModelError(400, 'That is a short Google Maps link, which holds no coordinates. Open it and use the full link, or send lat and lng');
+      }
+      final link = parseMapLink(url);
+      if (link == null) throw ModelError(400, 'There are no coordinates in that link. Send lat and lng, or a full Google Maps link');
+      lat = link.latitude;
+      lng = link.longitude;
+      name ??= link.label;
+    }
+
+    final places = table('places');
+    String? place;
+    final samePlaceAsNow = lat == null && name == null;
+    if (samePlaceAsNow) {
+      if (have.isEmpty) throw ModelError(400, 'location needs lat and lng, a Google Maps url, or the name of a saved place');
+      place = have.first.placeId; // only the radius or the trigger changes
+    } else if (lat == null) {
+      final named = [for (final e in places.entries) if (_live(e.value) && '${e.value['name']}'.toLowerCase() == name!.toLowerCase()) e.key];
+      if (named.length > 1) throw ModelError(400, 'More than one saved place is called "$name": send lat and lng too');
+      if (named.isEmpty) throw ModelError(400, 'No saved place is called "$name": send lat and lng too');
+      place = named.single;
+    } else {
+      if (!validCoordinates(lat, lng!)) throw ModelError(400, 'lat must be -90 to 90 and lng -180 to 180');
+      name ??= MapLink(latitude: lat, longitude: lng).label;
+      for (final e in places.entries) {
+        final p = e.value;
+        if (!_live(p) || p['latitude'] is! num || p['longitude'] is! num) continue;
+        if (!samePlace('${p['name']}', (p['latitude'] as num).toDouble(), (p['longitude'] as num).toDouble(), name, lat, lng)) continue;
+        place = e.key;
+        if (wantedRadius == null || p['radius_meters'] == wantedRadius) break; // the best match there can be
+      }
+    }
+
+    final stamp = _nowSec;
+    if (place != null && wantedRadius != null && _row('places', place)!['radius_meters'] != wantedRadius) {
+      final p = _row('places', place)!;
+      final usedElsewhere = table('location_reminders').values.any((r) => _live(r) && r['place_id'] == place && r['task_id'] != taskId);
+      if (usedElsewhere) {
+        // Other tasks count on that circle: this one gets its own.
+        name = p['name'] as String;
+        lat = (p['latitude'] as num).toDouble();
+        lng = (p['longitude'] as num).toDouble();
+        place = null;
+      } else {
+        edits
+          ..add(FieldEdit('places', place, 'radius_meters', wantedRadius))
+          ..add(FieldEdit('places', place, 'updated_at', stamp));
+      }
+    }
+    if (place == null) {
+      place = newId();
+      edits.addAll([
+        FieldEdit('places', place, presentColumn, true),
+        FieldEdit('places', place, 'name', name),
+        FieldEdit('places', place, 'latitude', lat),
+        FieldEdit('places', place, 'longitude', lng),
+        FieldEdit('places', place, 'radius_meters', wantedRadius ?? defaultLinkRadiusMeters),
+        FieldEdit('places', place, 'created_at', stamp),
+        FieldEdit('places', place, 'updated_at', stamp),
+      ]);
+    }
+
+    final kind = trigger ?? (samePlaceAsNow ? have.first.trigger : LocationTrigger.arrive);
+    var kept = false;
+    for (final r in have) {
+      if (!kept && r.placeId == place && r.trigger == kind) {
+        kept = true;
+      } else {
+        drop(r.id);
+      }
+    }
+    if (!kept) {
+      final id = newId();
+      edits.addAll([
+        FieldEdit('location_reminders', id, presentColumn, true),
+        FieldEdit('location_reminders', id, 'task_id', taskId),
+        FieldEdit('location_reminders', id, 'place_id', place),
+        FieldEdit('location_reminders', id, 'kind', kind.name),
+        FieldEdit('location_reminders', id, 'created_at', stamp),
+        FieldEdit('location_reminders', id, 'updated_at', stamp),
+      ]);
+    }
+    return edits;
+  }
+
+  String _alertMode(Object? v) {
+    final mode = v is String ? AlertMode.decode(v) : null;
+    if (mode == null) throw ModelError(400, 'alert_mode must be ${[for (final m in AlertMode.values) '"${m.name}"'].join(' or ')}');
+    return mode.name;
+  }
+
+  int _speakTitle(Object? v) {
+    if (v is! bool) throw ModelError(400, 'speak_title must be true or false');
+    return v ? 1 : 0;
+  }
+
   // ---------------------------------------------------------------------------
   // Tasks
   // ---------------------------------------------------------------------------
 
   /// Makes a task from [body] (title or content, description, project_id,
   /// section_id, parent_id, priority, labels, due_date, due_time, recurrence,
-  /// deadline, duration_minutes). Returns the new task.
+  /// deadline, duration_minutes, location, alert_mode, speak_title). Returns the new task.
   Map<String, Object?> createTask(Map<String, Object?> body) {
     final title = _title(body['title'] ?? body['content']);
     var project = (body['project_id'] as String?) ?? inboxId;
@@ -367,19 +558,23 @@ class UserModel {
       if (rec != null) FieldEdit('tasks', id, 'recurrence', rec),
       if (deadline != null) FieldEdit('tasks', id, 'deadline', deadline),
       if (dur != null) FieldEdit('tasks', id, 'duration_minutes', dur),
+      if (body['alert_mode'] != null) FieldEdit('tasks', id, 'alert_mode', _alertMode(body['alert_mode'])),
+      if (body['speak_title'] != null) FieldEdit('tasks', id, 'speak_title', _speakTitle(body['speak_title'])),
       FieldEdit('tasks', id, 'sort_order', _nextOrder('tasks', (r) => r['project_id'] == project && r['parent_id'] == parent)),
       FieldEdit('tasks', id, 'is_collapsed', 0),
       FieldEdit('tasks', id, 'created_at', stamp),
       FieldEdit('tasks', id, 'updated_at', stamp),
     ];
     table('tasks')[id] = {'title': title, 'project_id': project, 'deleted_at': null};
+    if (body['location'] != null) edits.addAll(_locationEdits(id, body['location']));
     if (labels is List) edits.addAll(_labelEdits(id, labels.cast<String>()));
     store.applyEdits(userId, source, edits);
     reload();
     return taskView(id);
   }
 
-  /// Changes the fields present in [body] (same names as [createTask]; null clears a date, time, repeat, deadline or section).
+  /// Changes the fields present in [body] (same names as [createTask]; null clears a date, time, repeat, deadline, section
+  /// or location).
   Map<String, Object?> updateTask(String id, Map<String, Object?> body) {
     final t = _row('tasks', id);
     if (!_live(t)) throw ModelError(404, 'No such task');
@@ -415,6 +610,14 @@ class UserModel {
       if (d != null && (d is! int || d < 1 || d > 14400)) throw ModelError(400, 'duration_minutes must be 1 to 14400');
       set('duration_minutes', d);
     }
+    // A task from before these fields existed has neither; writing the default to it would be a change of nothing.
+    if (body.containsKey('alert_mode') && _alertMode(body['alert_mode']) != TaskAlert.of(t!['alert_mode'] as String?).mode.name) {
+      set('alert_mode', _alertMode(body['alert_mode']));
+    }
+    if (body.containsKey('speak_title') && _speakTitle(body['speak_title']) != (t!['speak_title'] ?? 0)) {
+      set('speak_title', _speakTitle(body['speak_title']));
+    }
+    if (body.containsKey('location')) edits.addAll(_locationEdits(id, body['location']));
     if (body.containsKey('project_id') || body.containsKey('section_id') || body.containsKey('parent_id')) {
       var project = body.containsKey('project_id') ? body['project_id'] as String? : t!['project_id'] as String;
       var section = body.containsKey('section_id') ? body['section_id'] as String? : (body.containsKey('project_id') ? null : t!['section_id'] as String?);
@@ -823,6 +1026,7 @@ class UserModel {
       'due': parsed.due == null ? null : {'date': formatDate(parsed.due!), 'time': parsed.dueTime == null ? null : formatTime(parsed.dueTime!), 'recurrence': parsed.recurrence?.text},
       'deadline': parsed.deadline == null ? null : formatDate(parsed.deadline!),
       'labels': parsed.labels,
+      'location': parsed.place == null ? null : _linkLocation(parsed.place!),
       'project': {'id': place.project, 'name': name('projects', place.project), 'typed': parsed.projectName, 'known': place.projectKnown},
       'section': parsed.sectionName == null ? null : {'id': place.section, 'name': name('sections', place.section), 'typed': parsed.sectionName, 'known': place.sectionKnown},
       'repeat_error': parsed.repeatError,
@@ -830,10 +1034,14 @@ class UserModel {
     };
   }
 
+  Map<String, Object?> _linkLocation(MapLink at) =>
+      {'name': at.label, 'lat': at.latitude, 'lng': at.longitude, 'radius_m': defaultLinkRadiusMeters, 'trigger': 'enter'};
+
   /// Makes a task from a Quick Add line (`Buy milk tomorrow p1 %errands`),
   /// in [projectId] unless the line names one. Dates are worked out as of
-  /// [today], which the caller chooses (the server's own clock is UTC).
-  Map<String, Object?> taskFromText(String text, {String projectId = inboxId, DateTime? today}) {
+  /// [today], which the caller chooses (the server's own clock is UTC). [extra] fields, as [createTask] takes them, win
+  /// over what the line says.
+  Map<String, Object?> taskFromText(String text, {String projectId = inboxId, DateTime? today, Map<String, Object?> extra = const {}}) {
     final parsed = parseQuickAdd(text.trim(), today ?? now);
     if (parsed.title.isEmpty) throw ModelError(400, 'The text has no title');
     final place = _place(parsed, projectId);
@@ -847,6 +1055,9 @@ class UserModel {
       if (parsed.recurrence != null && parsed.due != null) 'recurrence': parsed.recurrence!.text,
       if (parsed.deadline != null) 'deadline': formatDate(parsed.deadline!),
       if (parsed.labels.isNotEmpty) 'labels': parsed.labels,
+      // Without a radius, so a place that is saved already keeps its own.
+      if (parsed.place != null) 'location': _linkLocation(parsed.place!)..remove('radius_m'),
+      ...extra,
     };
     return createTask(body);
   }

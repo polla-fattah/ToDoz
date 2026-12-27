@@ -96,6 +96,12 @@ class Tasks extends Table with Stamped {
   TextColumn get assigneeId => text().nullable()();
   TextColumn get assignedBy => text().nullable()();
 
+  /// How this task's reminders alert, at a time or at a place: `notification` or `alarm` (see TaskAlert).
+  TextColumn get alertMode => text().withDefault(const Constant('notification'))();
+
+  /// With an alarm: also read the title aloud.
+  BoolColumn get speakTitle => boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -331,7 +337,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -385,9 +391,17 @@ class AppDatabase extends _$AppDatabase {
             // Places and location reminders.
             await m.createTable(places);
             await m.createTable(locationReminders);
-            // The triggers refer to every table above, so they are made last, once all exist.
+          }
+          if (from < 9) {
+            // How a task's reminders alert.
+            await m.addColumn(tasks, tasks.alertMode);
+            await m.addColumn(tasks, tasks.speakTitle);
+            // The triggers refer to every table and column above, so they are made last, once all exist.
             await createActivityTriggers();
             await createSyncTriggers();
+            // The server held these columns back while this app did not know them: read everything once more (what
+            // is newer here stays).
+            await customStatement("UPDATE sync_meta SET value = '0' WHERE key = 'cursor'");
           }
         },
         beforeOpen: (details) async {

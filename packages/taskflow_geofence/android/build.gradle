@@ -22,10 +22,18 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    testOptions {
+        unitTests.includeAndroidResources = true
+    }
 }
 
 dependencies {
     // Android's geofencing is part of Google Play Services.
     implementation 'com.google.android.gms:play-services-location:21.3.0'
     implementation 'androidx.core:core:1.13.1'
+
+    // ./gradlew :taskflow_geofence:testDebugUnitTest (in android/) runs the alarm tests.
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
 }

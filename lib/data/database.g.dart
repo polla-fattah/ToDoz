@@ -1985,6 +1985,33 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _alertModeMeta = const VerificationMeta(
+    'alertMode',
+  );
+  @override
+  late final GeneratedColumn<String> alertMode = GeneratedColumn<String>(
+    'alert_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('notification'),
+  );
+  static const VerificationMeta _speakTitleMeta = const VerificationMeta(
+    'speakTitle',
+  );
+  @override
+  late final GeneratedColumn<bool> speakTitle = GeneratedColumn<bool>(
+    'speak_title',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("speak_title" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -2008,6 +2035,8 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     isCollapsed,
     assigneeId,
     assignedBy,
+    alertMode,
+    speakTitle,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2169,6 +2198,18 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
         assignedBy.isAcceptableOrUnknown(data['assigned_by']!, _assignedByMeta),
       );
     }
+    if (data.containsKey('alert_mode')) {
+      context.handle(
+        _alertModeMeta,
+        alertMode.isAcceptableOrUnknown(data['alert_mode']!, _alertModeMeta),
+      );
+    }
+    if (data.containsKey('speak_title')) {
+      context.handle(
+        _speakTitleMeta,
+        speakTitle.isAcceptableOrUnknown(data['speak_title']!, _speakTitleMeta),
+      );
+    }
     return context;
   }
 
@@ -2262,6 +2303,14 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
         DriftSqlType.string,
         data['${effectivePrefix}assigned_by'],
       ),
+      alertMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}alert_mode'],
+      )!,
+      speakTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}speak_title'],
+      )!,
     );
   }
 
@@ -2309,6 +2358,12 @@ class Task extends DataClass implements Insertable<Task> {
   /// In a shared project: who the task is assigned to and who assigned it (user ids). Null = nobody.
   final String? assigneeId;
   final String? assignedBy;
+
+  /// How this task's reminders alert, at a time or at a place: `notification` or `alarm` (see TaskAlert).
+  final String alertMode;
+
+  /// With an alarm: also read the title aloud.
+  final bool speakTitle;
   const Task({
     required this.createdAt,
     required this.updatedAt,
@@ -2331,6 +2386,8 @@ class Task extends DataClass implements Insertable<Task> {
     required this.isCollapsed,
     this.assigneeId,
     this.assignedBy,
+    required this.alertMode,
+    required this.speakTitle,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2380,6 +2437,8 @@ class Task extends DataClass implements Insertable<Task> {
     if (!nullToAbsent || assignedBy != null) {
       map['assigned_by'] = Variable<String>(assignedBy);
     }
+    map['alert_mode'] = Variable<String>(alertMode);
+    map['speak_title'] = Variable<bool>(speakTitle);
     return map;
   }
 
@@ -2430,6 +2489,8 @@ class Task extends DataClass implements Insertable<Task> {
       assignedBy: assignedBy == null && nullToAbsent
           ? const Value.absent()
           : Value(assignedBy),
+      alertMode: Value(alertMode),
+      speakTitle: Value(speakTitle),
     );
   }
 
@@ -2460,6 +2521,8 @@ class Task extends DataClass implements Insertable<Task> {
       isCollapsed: serializer.fromJson<bool>(json['isCollapsed']),
       assigneeId: serializer.fromJson<String?>(json['assigneeId']),
       assignedBy: serializer.fromJson<String?>(json['assignedBy']),
+      alertMode: serializer.fromJson<String>(json['alertMode']),
+      speakTitle: serializer.fromJson<bool>(json['speakTitle']),
     );
   }
   @override
@@ -2487,6 +2550,8 @@ class Task extends DataClass implements Insertable<Task> {
       'isCollapsed': serializer.toJson<bool>(isCollapsed),
       'assigneeId': serializer.toJson<String?>(assigneeId),
       'assignedBy': serializer.toJson<String?>(assignedBy),
+      'alertMode': serializer.toJson<String>(alertMode),
+      'speakTitle': serializer.toJson<bool>(speakTitle),
     };
   }
 
@@ -2512,6 +2577,8 @@ class Task extends DataClass implements Insertable<Task> {
     bool? isCollapsed,
     Value<String?> assigneeId = const Value.absent(),
     Value<String?> assignedBy = const Value.absent(),
+    String? alertMode,
+    bool? speakTitle,
   }) => Task(
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -2536,6 +2603,8 @@ class Task extends DataClass implements Insertable<Task> {
     isCollapsed: isCollapsed ?? this.isCollapsed,
     assigneeId: assigneeId.present ? assigneeId.value : this.assigneeId,
     assignedBy: assignedBy.present ? assignedBy.value : this.assignedBy,
+    alertMode: alertMode ?? this.alertMode,
+    speakTitle: speakTitle ?? this.speakTitle,
   );
   Task copyWithCompanion(TasksCompanion data) {
     return Task(
@@ -2576,6 +2645,10 @@ class Task extends DataClass implements Insertable<Task> {
       assignedBy: data.assignedBy.present
           ? data.assignedBy.value
           : this.assignedBy,
+      alertMode: data.alertMode.present ? data.alertMode.value : this.alertMode,
+      speakTitle: data.speakTitle.present
+          ? data.speakTitle.value
+          : this.speakTitle,
     );
   }
 
@@ -2602,7 +2675,9 @@ class Task extends DataClass implements Insertable<Task> {
           ..write('sortOrder: $sortOrder, ')
           ..write('isCollapsed: $isCollapsed, ')
           ..write('assigneeId: $assigneeId, ')
-          ..write('assignedBy: $assignedBy')
+          ..write('assignedBy: $assignedBy, ')
+          ..write('alertMode: $alertMode, ')
+          ..write('speakTitle: $speakTitle')
           ..write(')'))
         .toString();
   }
@@ -2630,6 +2705,8 @@ class Task extends DataClass implements Insertable<Task> {
     isCollapsed,
     assigneeId,
     assignedBy,
+    alertMode,
+    speakTitle,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -2655,7 +2732,9 @@ class Task extends DataClass implements Insertable<Task> {
           other.sortOrder == this.sortOrder &&
           other.isCollapsed == this.isCollapsed &&
           other.assigneeId == this.assigneeId &&
-          other.assignedBy == this.assignedBy);
+          other.assignedBy == this.assignedBy &&
+          other.alertMode == this.alertMode &&
+          other.speakTitle == this.speakTitle);
 }
 
 class TasksCompanion extends UpdateCompanion<Task> {
@@ -2680,6 +2759,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
   final Value<bool> isCollapsed;
   final Value<String?> assigneeId;
   final Value<String?> assignedBy;
+  final Value<String> alertMode;
+  final Value<bool> speakTitle;
   final Value<int> rowid;
   const TasksCompanion({
     this.createdAt = const Value.absent(),
@@ -2703,6 +2784,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
     this.isCollapsed = const Value.absent(),
     this.assigneeId = const Value.absent(),
     this.assignedBy = const Value.absent(),
+    this.alertMode = const Value.absent(),
+    this.speakTitle = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TasksCompanion.insert({
@@ -2727,6 +2810,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
     this.isCollapsed = const Value.absent(),
     this.assigneeId = const Value.absent(),
     this.assignedBy = const Value.absent(),
+    this.alertMode = const Value.absent(),
+    this.speakTitle = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : createdAt = Value(createdAt),
        updatedAt = Value(updatedAt),
@@ -2755,6 +2840,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Expression<bool>? isCollapsed,
     Expression<String>? assigneeId,
     Expression<String>? assignedBy,
+    Expression<String>? alertMode,
+    Expression<bool>? speakTitle,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2779,6 +2866,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
       if (isCollapsed != null) 'is_collapsed': isCollapsed,
       if (assigneeId != null) 'assignee_id': assigneeId,
       if (assignedBy != null) 'assigned_by': assignedBy,
+      if (alertMode != null) 'alert_mode': alertMode,
+      if (speakTitle != null) 'speak_title': speakTitle,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2805,6 +2894,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Value<bool>? isCollapsed,
     Value<String?>? assigneeId,
     Value<String?>? assignedBy,
+    Value<String>? alertMode,
+    Value<bool>? speakTitle,
     Value<int>? rowid,
   }) {
     return TasksCompanion(
@@ -2829,6 +2920,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
       isCollapsed: isCollapsed ?? this.isCollapsed,
       assigneeId: assigneeId ?? this.assigneeId,
       assignedBy: assignedBy ?? this.assignedBy,
+      alertMode: alertMode ?? this.alertMode,
+      speakTitle: speakTitle ?? this.speakTitle,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2899,6 +2992,12 @@ class TasksCompanion extends UpdateCompanion<Task> {
     if (assignedBy.present) {
       map['assigned_by'] = Variable<String>(assignedBy.value);
     }
+    if (alertMode.present) {
+      map['alert_mode'] = Variable<String>(alertMode.value);
+    }
+    if (speakTitle.present) {
+      map['speak_title'] = Variable<bool>(speakTitle.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2929,6 +3028,8 @@ class TasksCompanion extends UpdateCompanion<Task> {
           ..write('isCollapsed: $isCollapsed, ')
           ..write('assigneeId: $assigneeId, ')
           ..write('assignedBy: $assignedBy, ')
+          ..write('alertMode: $alertMode, ')
+          ..write('speakTitle: $speakTitle, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10422,6 +10523,8 @@ typedef $$TasksTableCreateCompanionBuilder =
       Value<bool> isCollapsed,
       Value<String?> assigneeId,
       Value<String?> assignedBy,
+      Value<String> alertMode,
+      Value<bool> speakTitle,
       Value<int> rowid,
     });
 typedef $$TasksTableUpdateCompanionBuilder =
@@ -10447,6 +10550,8 @@ typedef $$TasksTableUpdateCompanionBuilder =
       Value<bool> isCollapsed,
       Value<String?> assigneeId,
       Value<String?> assignedBy,
+      Value<String> alertMode,
+      Value<bool> speakTitle,
       Value<int> rowid,
     });
 
@@ -10560,6 +10665,16 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<String> get assignedBy => $composableBuilder(
     column: $table.assignedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get alertMode => $composableBuilder(
+    column: $table.alertMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get speakTitle => $composableBuilder(
+    column: $table.speakTitle,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -10677,6 +10792,16 @@ class $$TasksTableOrderingComposer
     column: $table.assignedBy,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get alertMode => $composableBuilder(
+    column: $table.alertMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get speakTitle => $composableBuilder(
+    column: $table.speakTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TasksTableAnnotationComposer
@@ -10766,6 +10891,14 @@ class $$TasksTableAnnotationComposer
     column: $table.assignedBy,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get alertMode =>
+      $composableBuilder(column: $table.alertMode, builder: (column) => column);
+
+  GeneratedColumn<bool> get speakTitle => $composableBuilder(
+    column: $table.speakTitle,
+    builder: (column) => column,
+  );
 }
 
 class $$TasksTableTableManager
@@ -10817,6 +10950,8 @@ class $$TasksTableTableManager
                 Value<bool> isCollapsed = const Value.absent(),
                 Value<String?> assigneeId = const Value.absent(),
                 Value<String?> assignedBy = const Value.absent(),
+                Value<String> alertMode = const Value.absent(),
+                Value<bool> speakTitle = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion(
                 createdAt: createdAt,
@@ -10840,6 +10975,8 @@ class $$TasksTableTableManager
                 isCollapsed: isCollapsed,
                 assigneeId: assigneeId,
                 assignedBy: assignedBy,
+                alertMode: alertMode,
+                speakTitle: speakTitle,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10865,6 +11002,8 @@ class $$TasksTableTableManager
                 Value<bool> isCollapsed = const Value.absent(),
                 Value<String?> assigneeId = const Value.absent(),
                 Value<String?> assignedBy = const Value.absent(),
+                Value<String> alertMode = const Value.absent(),
+                Value<bool> speakTitle = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion.insert(
                 createdAt: createdAt,
@@ -10888,6 +11027,8 @@ class $$TasksTableTableManager
                 isCollapsed: isCollapsed,
                 assigneeId: assigneeId,
                 assignedBy: assignedBy,
+                alertMode: alertMode,
+                speakTitle: speakTitle,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

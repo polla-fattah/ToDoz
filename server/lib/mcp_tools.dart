@@ -6,6 +6,8 @@ library;
 import 'dart:convert';
 
 import 'package:taskflow_core/date_parser.dart';
+import 'package:taskflow_core/location.dart';
+import 'package:taskflow_core/reminder.dart' show AlertMode;
 
 import 'model.dart';
 
@@ -54,8 +56,42 @@ final _taskIdProp = _str('The id of the task, from list_tasks, get_task or add_t
 final _atomicProp = _bool(
     'true: all or nothing, so if any item fails nothing is saved. false (default): an item that fails is listed under "failed" and the others are saved.');
 
+final _locationProp = {
+  'type': ['object', 'null'],
+  'description': 'Remind at a place: the owner\'s Android phone watches it, also while ToDoz is closed. Give lat and lng, or a full '
+      'Google Maps link as url, or only the name of a place the owner has saved. Replaces the location the task has; null '
+      'removes it. The task needs no due date for this.',
+  'properties': {
+    'name': _str('What the place is called, e.g. "Ramada Hotel". Shown in the reminder: "You arrived at ...".'),
+    'lat': {'type': 'number', 'minimum': -90, 'maximum': 90, 'description': 'Latitude in degrees.'},
+    'lng': {'type': 'number', 'minimum': -180, 'maximum': 180, 'description': 'Longitude in degrees.'},
+    'radius_m': {
+      'type': 'integer',
+      'minimum': minRadiusMeters,
+      'maximum': maxRadiusMeters,
+      'description': 'How close counts as being there, in metres (default $defaultLinkRadiusMeters; a saved place keeps its own).',
+    },
+    'trigger': {'type': 'string', 'enum': ['enter', 'exit'], 'default': 'enter', 'description': '"enter" reminds on arriving, "exit" on leaving.'},
+    'url': _str('A full Google Maps link, instead of lat and lng. Short maps.app.goo.gl links do not work: they hold no coordinates.'),
+  },
+  'additionalProperties': false,
+};
+
+/// How a task reminds: where, and how loudly. Shared by every tool that makes or changes a task.
+final Map<String, Object?> _alertProps = {
+  'location': _locationProp,
+  'alert_mode': {
+    'type': 'string',
+    'enum': [for (final m in AlertMode.values) m.name],
+    'description': 'How this task\'s reminders (at a time or a place) alert. "notification" (the default) is an ordinary notification. '
+        '"alarm" rings on the Android phone like an alarm clock, with a full screen, until it is answered: use it when the owner must not '
+        'miss it, for example while driving. It needs a due time, a reminder or a location to go off.',
+  },
+  'speak_title': _bool('With alert_mode "alarm": also read the title aloud. Good for driving.'),
+};
+
 /// The fields update_task and bulk_update_tasks can change. `null` clears a date, time, repeat, deadline, duration,
-/// section or parent.
+/// section, parent or location.
 final Map<String, Object?> _changeProps = {
   'title': _str('New title.'),
   'description': _str('New notes (replaces the old; an empty text clears them).'),
@@ -71,6 +107,7 @@ final Map<String, Object?> _changeProps = {
   'labels': {'type': 'array', 'items': {'type': 'string'}, 'description': 'The full list of label names the task should have (replaces the current ones).'},
   'add_labels': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Label names to add, keeping the others.'},
   'remove_labels': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Label names to take off, keeping the others.'},
+  ..._alertProps,
 };
 
 /// What a task made by bulk_create_tasks can carry besides its Quick Add line (the project is its own field there).
@@ -82,10 +119,13 @@ final mcpTools = <McpTool>[
     'Add a task',
     'Add a task to ToDoz from a Quick Add line. The line is understood the way the ToDoz apps understand it: dates and times '
         '("tomorrow 5pm", "every monday"), priority (p1 is most urgent, p4 least), #Project, %label, and /Section. '
-        'Example: "Submit revisions tomorrow 4pm p1 #Research %writing". Returns the task that was created.',
+        'Example: "Submit revisions tomorrow 4pm p1 #Research %writing". A full Google Maps link in the line becomes a location '
+        'reminder. Give location to remind at a place, and alert_mode "alarm" for one that must not be missed. Returns the task that '
+        'was created.',
     {
       'text': _str('The Quick Add line, e.g. "Buy milk tomorrow 5pm p2 #Home".'),
       'project': _projectProp,
+      ..._alertProps,
       'local_now': _nowProp,
     },
     required: ['text'],
@@ -155,7 +195,7 @@ final mcpTools = <McpTool>[
     'get_task',
     'Get one task',
     'Everything about one task: title, notes, due date and time, repeat, priority, labels, project and section names, '
-        'subtasks, comments, timestamps and whether it is done.',
+        'subtasks, location reminder, alert mode, comments, timestamps and whether it is done.',
     {'task_id': _taskIdProp},
     required: ['task_id'],
   ),
@@ -163,8 +203,8 @@ final mcpTools = <McpTool>[
     'update_task',
     'Change a task',
     'Edit any field of an existing task: title, notes, due date and time, repeat, priority, project, section, parent '
-        '(make it a subtask, or a top-level task again) and labels. Only the fields you give change. Pass null to clear a '
-        'date, time, repeat, deadline, section or parent. Projects, sections and labels can be given by name.',
+        '(make it a subtask, or a top-level task again), labels, location reminder and alert mode. Only the fields you give '
+        'change. Pass null to clear a date, time, repeat, deadline, section, parent or location. Projects, sections and labels can be given by name.',
     {'task_id': _taskIdProp, ..._changeProps},
     required: ['task_id'],
     writes: true,
@@ -207,7 +247,7 @@ final mcpTools = <McpTool>[
     'Add several tasks',
     'Add up to $maxBulkTasks tasks in one call; prefer this to calling add_task repeatedly. Each item is a Quick Add line '
         '("Buy milk tomorrow 5pm p2 #Home %errands") and may also carry any field update_task takes (description, labels, '
-        'priority, due_date, section_id...). Results: "created" (the new tasks) and "failed" (items that could not be added).',
+        'priority, due_date, section_id, location, alert_mode...). Results: "created" (the new tasks) and "failed" (items that could not be added).',
     {
       'tasks': {
         'type': 'array',
@@ -603,6 +643,10 @@ Map<String, Object?> _summary(_Names n, Map<String, Object?> t) => {
       if (t['deadline'] != null) 'deadline': t['deadline'],
       if (t['duration_minutes'] != null) 'duration_minutes': t['duration_minutes'],
       'labels': t['labels'],
+      if (t['location'] != null) 'location': t['location'],
+      if (t['locations'] != null) 'locations': t['locations'],
+      'alert_mode': t['alert_mode'],
+      if (t['speak_title'] == true) 'speak_title': true,
       if ((t['description'] as String?)?.isNotEmpty ?? false) 'description': t['description'],
       'is_completed': t['is_completed'] == true,
       if (t['completed_at'] != null) 'completed_at': t['completed_at'],
@@ -634,7 +678,8 @@ Object? callMcpTool(UserModel m, String name, Map<String, Object?> args) {
       case 'add_task':
         final text = _text(args, 'text', required: true)!;
         final project = _project(m, _text(args, 'project'));
-        final task = m.taskFromText(text, projectId: project ?? inboxId, today: _localNow(args));
+        final extra = {for (final k in _alertProps.keys) if (args.containsKey(k)) k: args[k]};
+        final task = m.taskFromText(text, projectId: project ?? inboxId, today: _localNow(args), extra: extra);
         return {'created': _summary(_Names(m), task)};
       case 'parse_preview':
         final text = _text(args, 'text', required: true)!;
@@ -934,6 +979,7 @@ Map<String, Object?> _getTask(UserModel m, String id) {
   final detail = _summary(names, m.taskView(id));
   return {
     ...detail,
+    'location': detail['location'], // said even when there is none
     'subtasks': [
       for (final c in m.tasks(parentId: id, includeCompleted: true))
         {'id': c['id'], 'title': c['title'], 'is_completed': c['is_completed'], 'priority': c['priority'], 'due': ?c['due']},
@@ -946,7 +992,7 @@ Map<String, Object?> _getTask(UserModel m, String id) {
 
 const _changeFields = [
   'title', 'description', 'priority', 'due_date', 'due_time', 'recurrence', 'deadline', 'duration_minutes', //
-  'project_id', 'section_id', 'parent_id', 'labels', 'add_labels', 'remove_labels',
+  'project_id', 'section_id', 'parent_id', 'labels', 'add_labels', 'remove_labels', 'location', 'alert_mode', 'speak_title',
 ];
 
 /// What update_task and bulk_update_tasks ask for, turned into what [UserModel.updateTask] takes: names become ids and
@@ -979,6 +1025,8 @@ Map<String, Object?> _changesFor(UserModel m, String taskId, Map<String, Object?
         body[k] = v == null ? null : _section(m, _asText(v, k, max: 200).trim(), projectId: newProject ?? task['project_id'] as String?);
       case 'parent_id':
         body[k] = v == null ? null : _asText(v, k, max: 100).trim();
+      case 'location' || 'alert_mode' || 'speak_title':
+        body[k] = v; // checked by the model
     }
   }
   if (args.containsKey('labels') || args.containsKey('add_labels') || args.containsKey('remove_labels')) {

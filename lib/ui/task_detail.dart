@@ -10,6 +10,7 @@ import 'package:taskflow_core/date_parser.dart';
 import 'package:taskflow_core/reminder.dart';
 import '../data/database.dart';
 import '../data/repository.dart';
+import 'alert_controls.dart';
 import 'catalog.dart';
 import 'package:taskflow_core/location.dart' show LocationTrigger;
 import 'location_dialogs.dart';
@@ -365,6 +366,11 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
             ]);
           },
         ),
+      ),
+      row(
+        Icons.alarm,
+        'Alert',
+        AlertChips(alert: task.alert, onChanged: (a) => guarded(context, () => repo.setAlert(task.id, a))),
       ),
       row(
         Icons.flag_outlined,

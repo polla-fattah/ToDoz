@@ -130,10 +130,10 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Write report'));
     await tester.pumpAndSettle();
-    expect(find.text('Sub-tasks'), findsOneWidget);
-
     await tester.tap(find.text('P2'));
     await settle(tester);
+    await tester.scrollUntilVisible(find.widgetWithText(TextField, 'Add sub-task'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Sub-tasks'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'Add sub-task'), 'Outline');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester);

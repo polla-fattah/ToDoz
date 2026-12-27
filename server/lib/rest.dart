@@ -130,7 +130,8 @@ void registerRest(Router router, RestContext c) {
 
   /// Makes a task from a Quick Add line, the way the apps do (`Buy milk tomorrow 5pm p1 #Home %errands`).
   /// Body: `text`, optionally `project_id` (used when the line names no project) and `today`, the sender's local
-  /// date and time like `2026-10-19T14:30` (so "tomorrow" means the sender's tomorrow).
+  /// date and time like `2026-10-19T14:30` (so "tomorrow" means the sender's tomorrow), and `location`, `alert_mode` and
+  /// `speak_title` as for a new task.
   router.post('/api/v1/quick-add', (Request r) => run(r, write: true, okStatus: 201, f: (m, b) {
         final text = b['text'];
         if (text is! String || text.trim().isEmpty) throw ModelError(400, 'Send {"text": "Buy milk tomorrow p1"}');
@@ -144,7 +145,8 @@ void registerRest(Router router, RestContext c) {
           today = DateTime(today.year, today.month, today.day, today.hour, today.minute);
         }
         if (project != null && !m.projectExists(project as String)) throw ModelError(404, 'The project does not exist');
-        return m.taskFromText(text, projectId: (project as String?) ?? inboxId, today: today);
+        final extra = {for (final k in const ['location', 'alert_mode', 'speak_title']) if (b[k] != null) k: b[k]};
+        return m.taskFromText(text, projectId: (project as String?) ?? inboxId, today: today, extra: extra);
       }));
 
   /// What a Quick Add line means, without saving it (the web client's live preview). Same body as quick-add.

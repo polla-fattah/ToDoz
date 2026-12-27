@@ -12,6 +12,7 @@ import 'package:taskflow_core/backup.dart';
 import 'package:taskflow_core/date_parser.dart';
 import 'package:taskflow_core/reminder.dart' show ReminderSpec;
 import '../data/repository.dart';
+import 'alert_controls.dart';
 import 'catalog.dart';
 import 'places_screen.dart';
 import '../platform/auto_backup.dart';
@@ -80,6 +81,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SettingsNeeds.widgetSupport => TodayWidget.supported,
         SettingsNeeds.karma => c.karmaEnabled,
         SettingsNeeds.notifications => c.notifications?.supported ?? false,
+        SettingsNeeds.phoneAlarms => Platform.isAndroid && (c.notifications?.supported ?? false),
         SettingsNeeds.linuxBackground => Platform.isLinux && (c.notifications?.backgroundAvailable ?? false),
       };
 
@@ -267,6 +269,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlacesScreen())),
         ),
         if (catalog.notifications?.supported ?? false) _anchor('permission', const _PermissionTile()),
+        if (catalog.notifications?.supported ?? false) _anchor('alarms', const AlarmTile()),
         if (Platform.isLinux && (catalog.notifications?.backgroundAvailable ?? false)) _anchor('background', const _BackgroundTile()),
         if (!(catalog.notifications?.supported ?? false))
           const ListTile(

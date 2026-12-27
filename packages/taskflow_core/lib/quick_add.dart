@@ -1,15 +1,17 @@
 /// Quick Add line parser (FR-Q1 to FR-Q3).
 ///
 /// Recognises: dates and times, repeats (`every other week`), `p1`-`p4`,
-/// `%label` / `@label`, `#project`, `/section`, `!reminder`, `{deadline}`.
+/// `%label` / `@label`, `#project`, `/section`, `!reminder`, `{deadline}`,
+/// and a Google Maps link (a reminder for when you arrive there).
 /// The assignee `+name` arrives with R6.
 library;
 
 import 'date_parser.dart';
+import 'location.dart';
 import 'recurrence.dart';
 import 'reminder.dart';
 
-enum QuickAddKind { date, time, repeat, deadline, reminder, priority, label, project, section, assignee }
+enum QuickAddKind { date, time, repeat, deadline, reminder, priority, label, project, section, assignee, place }
 
 /// A recognised token, used to highlight the typed text live (FR-Q1).
 class QuickAddToken {
@@ -34,6 +36,7 @@ class QuickAddResult {
     this.projectName,
     this.sectionName,
     this.assigneeName,
+    this.place,
   });
 
   /// The text left after every recognised token is removed.
@@ -63,6 +66,9 @@ class QuickAddResult {
 
   /// Who to assign the task to, as typed after `+` (resolved by the caller against the project's members).
   final String? assigneeName;
+
+  /// Where a Google Maps link in the line points.
+  final MapLink? place;
 }
 
 final _priority = RegExp(r'(?<!\S)p([1-4])(?!\S)', caseSensitive: false);
@@ -70,6 +76,7 @@ final _label = RegExp(r'(?<!\S)[%@]([\p{L}\p{N}_-]+)', unicode: true);
 final _project = RegExp(r'(?<!\S)#(?:"([^"]+)"|([\p{L}\p{N}_-]+))', unicode: true);
 final _section = RegExp(r'(?<!\S)/(?:"([^"]+)"|([\p{L}\p{N}_-]+))', unicode: true);
 final _assignee = RegExp(r'(?<!\S)\+([\p{L}\p{N}_-]+)', unicode: true);
+final _link = RegExp(r'(?<!\S)(?:https?://|geo:)\S+', caseSensitive: false);
 final _deadline = RegExp(r'\{([^{}]+)\}');
 final _reminder = RegExp(
   r'(?<!\S)!(\d{1,2}:\d{2}|\d{1,2}\s*(?:am|pm)|\d+\s*(?:min|mins|minute|minutes|m|hour|hours|hr|hrs|h|day|days|d)(?:\s+before)?)(?!\S)',
@@ -93,6 +100,16 @@ QuickAddResult parseQuickAdd(
   void take(QuickAddKind kind, int start, int end) {
     tokens.add(QuickAddToken(kind, start, end));
     working = blank(working, start, end);
+  }
+
+  // A map link goes first: what is inside it ("@36.19", "/place") must not be read as a label or a section.
+  MapLink? place;
+  for (final m in _link.allMatches(working).toList()) {
+    place = parseMapLink(m[0]!);
+    if (place != null) {
+      take(QuickAddKind.place, m.start, m.end);
+      break;
+    }
   }
 
   int? priority;
@@ -197,7 +214,8 @@ QuickAddResult parseQuickAdd(
     cursor = t.end;
   }
   masked.write(input.substring(cursor));
-  final title = masked.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+  var title = masked.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (title.isEmpty && place != null) title = place.label; // only a link was pasted or shared
 
   return QuickAddResult(
     title: title,
@@ -213,6 +231,7 @@ QuickAddResult parseQuickAdd(
     projectName: projectName,
     sectionName: sectionName,
     assigneeName: assigneeName,
+    place: place,
   );
 }
 

@@ -31,6 +31,65 @@ class GeofenceStatus {
   static const unsupported = GeofenceStatus(playServices: false, fineLocation: false, backgroundLocation: false, watching: 0);
 }
 
+/// What the phone allows for alarms.
+class AlarmStatus {
+  const AlarmStatus({required this.notifications, required this.exact, required this.fullScreen, required this.audible});
+  final bool notifications;
+  final bool exact;
+
+  /// The alarm screen may open over the lock screen.
+  final bool fullScreen;
+
+  /// The alarm volume is not at zero.
+  final bool audible;
+}
+
+/// One reminder that rings at a moment.
+class TaskAlarm {
+  const TaskAlarm({required this.id, required this.at, required this.taskId, required this.title, required this.body, this.speak = false});
+  final int id;
+  final DateTime at;
+  final String taskId;
+  final String title;
+  final String body;
+
+  /// Read the title aloud between the ringing.
+  final bool speak;
+
+  Map<String, Object?> toJson() => {'id': id, 'at': at.millisecondsSinceEpoch, 'taskId': taskId, 'title': title, 'body': body, 'speak': speak};
+}
+
+/// Reminders that ring like an alarm clock on Android: on the alarm volume, over and over, with a full-screen page to
+/// answer them. The phone keeps the alarms itself, so they ring without a connection and while the app is closed.
+/// Location reminders of tasks in alarm mode ring the same way (see [TaskflowGeofence]). Does nothing elsewhere.
+class TaskflowAlarm {
+  static const _channel = MethodChannel('taskflow/alarm');
+
+  static bool get supported => Platform.isAndroid;
+
+  static Future<T?> _call<T>(String method, [Object? arguments]) async {
+    if (!supported) return null;
+    try {
+      return await _channel.invokeMethod<T>(method, arguments);
+    } on MissingPluginException {
+      return null; // running without the Android host (tests)
+    }
+  }
+
+  /// Rings at exactly these alarms and forgets the ones set before. Returns null on success, or why it could not.
+  static Future<String?> set(List<TaskAlarm> alarms) => _call<String>('set', jsonEncode([for (final a in alarms) a.toJson()]));
+
+  static Future<AlarmStatus?> status() async {
+    final m = await _call<Map<Object?, Object?>>('status');
+    if (m == null) return null;
+    return AlarmStatus(notifications: m['notifications'] == true, exact: m['exact'] == true, fullScreen: m['fullScreen'] == true, audible: m['audible'] == true);
+  }
+
+  static Future<void> allowFullScreen() => _call<void>('allowFullScreen');
+
+  static Future<void> test({bool speak = false}) => _call<void>('test', speak);
+}
+
 /// Android geofencing. [set] hands the places to watch to the operating system, which watches them even while the
 /// app is closed and shows a notification when you arrive at or leave one. Does nothing on other platforms.
 ///

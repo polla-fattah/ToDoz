@@ -36,6 +36,8 @@ Tick a box when it is done: change `[ ]` to `[x]`.
 - [ ] Target audience: adults, not for children
 - [ ] Location permissions declaration (background location: reminder when you arrive at or leave a saved place)
 - [ ] Alarms and reminders (exact alarm) declaration, if Play asks
+- [ ] Full-screen intent declaration (alarm reminders open a page over the lock screen). Google grants it by default only to apps whose main job is alarms or calls; for the others the person allows it in the phone's settings, which ToDoz asks for
+- [ ] Foreground service declaration, type "system exempted" (rings an alarm reminder until it is answered)
 - [ ] Government, financial and health apps declarations: answer No
 - [ ] Declare trader status (banner on the Dashboard, due by February 2027)
 
@@ -43,6 +45,7 @@ Tick a box when it is done: change `[ ]` to `[x]`.
 
 - [ ] Retry the Internal testing link on the phone (the install error may pass after the store listing exists)
 - [ ] Check whether Play asks for a closed test first (some accounts need 12 testers for 14 days)
+- [ ] Alarm reminders on a real phone: Settings > Reminders > Test with the phone locked; then on vibrate, in Do Not Disturb, in flight mode, after a restart, and at a place
 - [ ] Send the app for review, then promote to Production
 - [ ] Phones that have the website APK must uninstall it before installing from Play (different signing key)
 

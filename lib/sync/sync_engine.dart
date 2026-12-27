@@ -44,7 +44,17 @@ class SyncEngine {
   Future<bool> get enabled async => await db.metaGet('capture') == '1';
 
   Future<int> pending() async =>
-      (await db.customSelect('SELECT COUNT(*) AS n FROM outbox').getSingle()).read<int>('n');
+      (await db.customSelect('SELECT COUNT(*) AS n FROM outbox WHERE ${await _sendable()}').getSingle()).read<int>('n');
+
+  /// Which waiting edits the server can take. A server from before a column existed refuses a whole message that
+  /// names it, so such edits wait here until the server says it knows the column (see [syncSchemaVersion]).
+  Future<String> _sendable() async {
+    final held = columnsUnknownTo(int.tryParse(await db.metaGet(_serverSchema)) ?? 1);
+    if (held.isEmpty) return '1';
+    return 'NOT (${[for (final (t, c) in held) "(tbl = '$t' AND col = '$c')"].join(' OR ')})';
+  }
+
+  static const _serverSchema = 'server_schema';
 
   // ---------------------------------------------------------------------------
   // Turning sync on and off
@@ -58,6 +68,7 @@ class SyncEngine {
       await db.customStatement('DELETE FROM outbox');
       await db.customStatement('DELETE FROM field_clock');
       await db.metaSet('cursor', '0');
+      await db.metaSet(_serverSchema, '1'); // this may be another server than last time
       for (final sql in seedOutboxStatements()) {
         await db.customStatement(sql);
       }
@@ -105,8 +116,9 @@ class SyncEngine {
     final report = SyncReport();
     while (report.rounds < maxRounds) {
       report.rounds++;
+      final sendable = await _sendable();
       final rows = await db
-          .customSelect('SELECT seq, tbl, row_id, col, value, hlc FROM outbox ORDER BY seq LIMIT 500')
+          .customSelect('SELECT seq, tbl, row_id, col, value, hlc FROM outbox WHERE $sendable ORDER BY seq LIMIT 500')
           .get();
       final queued = [
         for (final r in rows)
@@ -128,7 +140,7 @@ class SyncEngine {
           await _recordClock(c.table, c.row, c.col, c.hlc);
         }
         if (rows.isNotEmpty) {
-          await db.customStatement('DELETE FROM outbox WHERE seq <= ?', [rows.last.read<int>('seq')]);
+          await db.customStatement('DELETE FROM outbox WHERE seq <= ? AND $sendable', [rows.last.read<int>('seq')]);
         }
         await _applyRemote(response.changes);
         final shares = response.shares;
@@ -136,6 +148,7 @@ class SyncEngine {
           await db.saveShares([for (final s in shares) ?ShareInfo.fromJson(s)]);
         }
         await db.metaSet('cursor', '${response.cursor}');
+        await db.metaSet(_serverSchema, '${response.schema}');
       });
       if (response.changes.isNotEmpty) {
         db.markTablesUpdated(db.allTables);
@@ -144,7 +157,8 @@ class SyncEngine {
       report.pushed += changes.length;
       report.pulled += response.changes.length;
       if (!response.more && await pending() == 0) break;
-      if (!response.more && rows.isEmpty) break;
+      // Nothing was sent, and the server did not just turn out to know more columns: more rounds would not help.
+      if (!response.more && rows.isEmpty && await _sendable() == sendable) break;
     }
     return report;
   }

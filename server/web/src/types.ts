@@ -92,7 +92,7 @@ export interface TaskPatch {
 }
 
 export interface QuickToken {
-  kind: 'date' | 'time' | 'repeat' | 'deadline' | 'reminder' | 'priority' | 'label' | 'project' | 'section' | 'assignee';
+  kind: 'date' | 'time' | 'repeat' | 'deadline' | 'reminder' | 'priority' | 'label' | 'project' | 'section' | 'assignee' | 'place';
   start: number;
   end: number;
 }

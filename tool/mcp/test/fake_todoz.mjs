@@ -65,7 +65,12 @@ export async function startFakeTodoz() {
       if (route.endsWith('/parse')) {
         return send(res, 200, { title: body.text, priority: null, due: null, labels: [], project: { id: body.project_id ?? 'inbox', name: 'Inbox', typed: null, known: true }, tokens: [{ kind: 'priority', start: 0, end: 2 }] });
       }
-      const created = task(`n${nextId++}`, body.text, { project_id: body.project_id ?? 'inbox' });
+      const created = task(`n${nextId++}`, body.text, {
+        project_id: body.project_id ?? 'inbox',
+        ...(body.location ? { location: body.location } : {}),
+        ...(body.alert_mode ? { alert_mode: body.alert_mode } : {}),
+        ...(body.speak_title ? { speak_title: true } : {}),
+      });
       tasks.push(created);
       return send(res, 201, created);
     }

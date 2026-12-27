@@ -7,6 +7,7 @@ class QueuedNotification {
     required this.body,
     this.taskId,
     this.digest = false,
+    this.alarm = false,
   });
 
   final int id;
@@ -17,6 +18,9 @@ class QueuedNotification {
   /// The task a reminder is about (a tap opens it, the buttons act on it). Null for the daily digest.
   final String? taskId;
   final bool digest;
+
+  /// An alarm reminder: it stays on screen until it is answered.
+  final bool alarm;
 
   /// The same reminder at the same moment: used to be sure it is shown once.
   String get key => '$id@${at.millisecondsSinceEpoch}';

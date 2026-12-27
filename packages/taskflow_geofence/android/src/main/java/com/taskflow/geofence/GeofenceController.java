@@ -30,7 +30,7 @@ import java.util.List;
  * SharedPreferences, so the receiver can show the right notification without starting the app and the boot
  * receiver can watch the places again after a restart.
  *
- * The list is a JSON array of {id, name, lat, lon, radius, tasks: [{taskId, title, trigger: arrive|leave}]}
+ * The list is a JSON array of {id, name, lat, lon, radius, tasks: [{taskId, title, trigger: arrive|leave, alarm, speak}]}
  * (WatchedPlace.toJson in the app's shared Dart code).
  */
 final class GeofenceController {

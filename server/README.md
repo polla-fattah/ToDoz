@@ -51,6 +51,7 @@ In the app: Settings, Sync, enter `https://sync.example.com` (or just the name),
 - **Webhooks:** outgoing, signed with HMAC-SHA256, retried, and refused for private addresses unless you pass `--allow-private-webhooks`; one incoming signed webhook that creates tasks, with replay protection.
 - **Calendar feed:** a secret `/ical/<token>.ics` address with a person's dated tasks, for any calendar app that can subscribe to a link.
 - **Google Calendar** (two-way, optional): needs your own Google OAuth client; steps in `deploy/DEPLOY.md`. Tested against a fake Google only.
+- **Places and alarms on a task:** REST and the MCP tools (`add_task`, `update_task`, `bulk_create_tasks`, `bulk_update_tasks`) take `location` (`{"name", "lat", "lng", "radius_m": 250, "trigger": "enter"}`, a Google Maps `url` instead of the numbers, or just the `name` of a saved place; `null` removes it), `alert_mode` (`notification` or `alarm`) and `speak_title`. Tasks from before these fields read as `location: null` and `alert_mode: "notification"`. An app that does not know a field is never sent it.
 - **Sharing projects:** invitation codes, roles (owner, admin, member, viewer), assignment, comments and reactions. Shared rows are copied into each member's own space; personal fields (reminders, labels and the like) are not shared.
 
 ## Security notes

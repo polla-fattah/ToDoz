@@ -211,7 +211,8 @@ Handler buildApi(
     }
     store.applyChangesDetailed(device.userId, device.id, req.changes);
     final page = store.changesSince(device.userId, device.id, req.cursor, limit: req.limit);
-    return _json(200, SyncResponse(cursor: page.cursor, changes: page.changes, more: page.more, shares: [for (final s in store.shares.infoFor(device.userId)) s.toJson()]).toJson());
+    // An app from before a column existed would refuse the whole answer if it named it.
+    return _json(200, SyncResponse(cursor: page.cursor, changes: [for (final c in page.changes) if (knowsColumn(req.schema, c.table, c.col)) c], more: page.more, shares: [for (final s in store.shares.infoFor(device.userId)) s.toJson()]).toJson());
   }));
 
   // --- the person and their devices ------------------------------------------------

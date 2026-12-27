@@ -209,6 +209,14 @@ void main() {
       expect(field(bob, 'projects', 'P', 'sort_order'), 99);
     });
 
+    test('how a shared task alerts each person is their own choice', () {
+      put(bob, [ch('tasks', 't1', 'alert_mode', 'alarm'), ch('tasks', 't1', 'speak_title', true), ch('tasks', 't1', 'title', 'Together')]);
+      expect(field(bob, 'tasks', 't1', 'alert_mode'), 'alarm');
+      expect(field(alice, 'tasks', 't1', 'title'), 'Together');
+      expect(field(alice, 'tasks', 't1', 'alert_mode'), isNot('alarm'));
+      expect(field(alice, 'tasks', 't1', 'speak_title'), isNot(true));
+    });
+
     test('a person\'s private data (labels, reminders, completions) on a shared task stays with them', () {
       put(bob, [
         ch('labels', 'bl', presentColumn, true),

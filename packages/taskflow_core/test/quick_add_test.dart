@@ -201,4 +201,22 @@ void main() {
       expect(r.title, 'Pay rent');
     });
   });
+
+  group('a map link', () {
+    final day = DateTime(2026, 10, 19, 9);
+    const link = 'https://www.google.com/maps/place/Ramada+Hotel/@36.19,43.95,17z/data=!8m2!3d36.1918633!4d43.9553303';
+
+    test('becomes the place, and the rest of the line is read as always', () {
+      final r = parseQuickAdd('Buy medicine $link tomorrow 5pm p1 %health', day);
+      expect([r.title, r.priority, r.dueTime, r.labels], ['Buy medicine', 1, 17 * 60, ['health']]);
+      expect((r.place!.name, r.place!.latitude), ('Ramada Hotel', 36.1918633));
+      final token = r.tokens.singleWhere((t) => t.kind == QuickAddKind.place);
+      expect('Buy medicine $link tomorrow'.substring(token.start, token.end), link);
+    });
+    test('alone is named after the place', () => expect(parseQuickAdd(link, day).title, 'Ramada Hotel'));
+    test('of another kind stays in the title', () {
+      final r = parseQuickAdd('Read https://example.com/a and https://maps.app.goo.gl/x', day);
+      expect((r.title, r.place), ('Read https://example.com/a and https://maps.app.goo.gl/x', null));
+    });
+  });
 }

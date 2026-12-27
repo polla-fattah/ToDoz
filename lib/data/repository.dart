@@ -109,6 +109,7 @@ class TaskFields {
     this.deadline,
     this.reminders = const [],
     this.priority = 4,
+    this.alert = const TaskAlert(),
   });
   final String? dueDate;
   final String? dueTime;
@@ -116,6 +117,12 @@ class TaskFields {
   final String? deadline;
   final List<ReminderSpec> reminders;
   final int priority;
+  final TaskAlert alert;
+}
+
+/// How a task's reminders alert, from its stored fields.
+extension TaskAlertOf on Task {
+  TaskAlert get alert => TaskAlert.of(alertMode, speakTitle: speakTitle);
 }
 
 /// A project this person shares with others, with its members and their role in it.
@@ -463,6 +470,7 @@ class Repo {
     List<String> labelIds = const [],
     List<ReminderSpec> reminders = const [],
     String? assigneeId,
+    TaskAlert alert = const TaskAlert(),
   }) async {
     _checkWhen(dueDate: dueDate, dueTime: dueTime, recurrence: recurrence, deadline: deadline);
     _checkDuration(durationMinutes);
@@ -503,6 +511,8 @@ class Repo {
             durationMinutes: Value(durationMinutes),
             assigneeId: Value(assigneeId),
             assignedBy: Value(assigneeId == null ? null : me),
+            alertMode: Value(alert.mode.name),
+            speakTitle: Value(alert.speakTitle),
             sortOrder: Value(await _nextTaskOrder(project, parentId)),
             createdAt: stamp,
             updatedAt: stamp,
@@ -619,7 +629,7 @@ class Repo {
       }
     }
     final f = fields ?? plan.fields;
-    return addTask(
+    final id = await addTask(
       title: plan.parsed.title,
       projectId: projectId,
       sectionId: sectionId,
@@ -631,7 +641,19 @@ class Repo {
       labelIds: labelIds,
       reminders: f.reminders,
       assigneeId: plan.assigneeId,
+      alert: f.alert,
     );
+    final at = plan.parsed.place;
+    if (at != null) await addLocationReminder(id, await _placeAt(at), LocationTrigger.arrive);
+    return id;
+  }
+
+  /// The saved place a map link points at, made if there is none yet.
+  Future<String> _placeAt(MapLink at) async {
+    for (final p in await watchPlaces().first) {
+      if (samePlace(p.name, p.latitude, p.longitude, at.label, at.latitude, at.longitude)) return p.id;
+    }
+    return createPlace(name: at.label, latitude: at.latitude, longitude: at.longitude, radiusMeters: defaultLinkRadiusMeters);
   }
 
   Future<void> updateTask(
@@ -1086,7 +1108,7 @@ class Repo {
       for (final t in tasks)
         ReminderTask(
           id: t.id, title: t.title, dueDate: t.dueDate, dueTime: t.dueTime,
-          reminders: byTask[t.id] ?? const [], snoozedUntil: t.snoozedUntil,
+          reminders: byTask[t.id] ?? const [], snoozedUntil: t.snoozedUntil, alert: t.alert,
         ),
     ];
   }
@@ -1103,6 +1125,11 @@ class Repo {
 
   Future<void> snoozeTask(String id, DateTime until) => (db.update(db.tasks)..where((t) => t.id.equals(id)))
       .write(TasksCompanion(snoozedUntil: Value(until), updatedAt: Value(now)));
+
+  /// How this task's reminders alert me. It is personal (never passed to the others in a shared project), so it needs
+  /// no right to edit the task and does not count as a change to it.
+  Future<void> setAlert(String id, TaskAlert alert) => (db.update(db.tasks)..where((t) => t.id.equals(id)))
+      .write(TasksCompanion(alertMode: Value(alert.mode.name), speakTitle: Value(alert.speakTitle)));
 
   Future<void> clearSnooze(String id) => (db.update(db.tasks)..where((t) => t.id.equals(id)))
       .write(TasksCompanion(snoozedUntil: const Value(null), updatedAt: Value(now)));
@@ -1191,6 +1218,7 @@ class Repo {
           if (LocationTrigger.decode(r.kind) != null) LocationReminderRec(id: r.id, taskId: r.taskId, placeId: r.placeId, trigger: LocationTrigger.decode(r.kind)!),
       ],
       openTasks: {for (final t in open) t.id: t.title},
+      alerts: {for (final t in open) t.id: t.alert},
     );
   }
 
@@ -1235,6 +1263,7 @@ class Repo {
         durationMinutes: src.durationMinutes,
         labelIds: labels,
         reminders: reminders,
+        alert: src.alert,
       );
       for (final r in await (db.select(db.locationReminders)..where((r) => r.taskId.equals(src.id) & r.deletedAt.isNull())).get()) {
         final kind = LocationTrigger.decode(r.kind);
@@ -2291,6 +2320,7 @@ class Repo {
             completedAt: t.completedAt,
             sortOrder: t.sortOrder, isCollapsed: t.isCollapsed,
             labelIds: (byTask[t.id] ?? const []).where(liveLabels.contains).toList(),
+            alert: t.alert,
             createdAt: t.createdAt,
           ),
       ],
@@ -2378,6 +2408,7 @@ class Repo {
               dueDate: Value(t.dueDate), dueTime: Value(t.dueTime), recurrence: Value(t.recurrence),
               deadline: Value(t.deadline), durationMinutes: Value(t.durationMinutes),
               completedAt: Value(t.completedAt),
+              alertMode: Value(t.alert.mode.name), speakTitle: Value(t.alert.speakTitle),
               sortOrder: Value(t.sortOrder), isCollapsed: Value(t.isCollapsed),
               createdAt: t.createdAt, updatedAt: stamp));
         for (final l in t.labelIds) {

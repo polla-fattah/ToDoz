@@ -7,6 +7,7 @@ import 'package:taskflow_core/quick_add.dart';
 import 'package:taskflow_core/recurrence.dart';
 import 'package:taskflow_core/reminder.dart';
 import '../data/repository.dart';
+import 'alert_controls.dart';
 import 'catalog.dart';
 import 'common.dart';
 import 'when_dialogs.dart';
@@ -57,6 +58,7 @@ class HighlightController extends TextEditingController {
         QuickAddKind.project => cs.primary,
         QuickAddKind.section => cs.tertiary,
         QuickAddKind.assignee => const Color(0xFF1E88E5),
+        QuickAddKind.place => const Color(0xFF00897B),
       };
 
   @override
@@ -117,6 +119,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   int? _manualPriority;
   String? _manualProject;
   final _extraLabels = <String>{};
+  TaskAlert _alert = const TaskAlert();
   bool _busy = false;
 
   @override
@@ -194,6 +197,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
         deadline: _effectiveDeadline,
         reminders: _effectiveReminders,
         priority: _effectivePriority,
+        alert: _alert,
       );
 
   Future<void> _submit() async {
@@ -365,6 +369,23 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
               onPressed: () async {
                 final r = await showReminderDialog(context, hasDueTime: time != null);
                 if (r != null) setState(() => _extraReminders.add(r));
+              },
+            ),
+            if (parsed.place != null)
+              Chip(
+                avatar: const Icon(Icons.place, size: 18, color: Color(0xFF00897B)),
+                label: Text('Arrive at ${parsed.place!.label}'),
+              ),
+            FilterChip(
+              key: const Key('quick-alarm'),
+              avatar: Icon(Icons.alarm, size: 18, color: _alert.rings ? const Color(0xFFC77100) : null),
+              showCheckmark: false,
+              label: const Text('Alarm'),
+              tooltip: 'Ring until I answer',
+              selected: _alert.rings,
+              onSelected: (on) {
+                setState(() => _alert = TaskAlert(mode: on ? AlertMode.alarm : AlertMode.notification));
+                if (on) prepareAlarms(context);
               },
             ),
             PopupMenuButton<int>(
