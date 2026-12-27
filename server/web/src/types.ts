@@ -14,6 +14,21 @@ export interface RepeatCopy {
   day: string;
 }
 
+/** A saved place a task can remind at. */
+export interface Place {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  radius_m: number;
+}
+
+export interface PlaceReminder {
+  place_id: string;
+  name: string;
+  trigger: 'enter' | 'exit';
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -28,6 +43,10 @@ export interface Task {
   duration_minutes: number | null;
   /** `30m` is minutes before the due time, `14:00` a time on the due day. */
   reminders: string[];
+  place_reminders: PlaceReminder[];
+  alert_mode: 'notification' | 'alarm';
+  /** Whether an alarm also reads the title aloud. */
+  speak_title: boolean;
   is_completed: boolean;
   completed_at: string | null;
   created_at: string;
@@ -91,6 +110,11 @@ export interface TaskPatch {
   recurrence?: string | null;
   labels?: string[];
   duration_minutes?: number | null;
+  deadline?: string | null;
+  reminders?: string[];
+  place_reminders?: PlaceReminder[];
+  alert_mode?: 'notification' | 'alarm';
+  speak_title?: boolean;
 }
 
 export interface QuickToken {

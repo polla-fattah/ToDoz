@@ -1,21 +1,45 @@
-import { useEffect, useState } from 'react';
-import { Calendar, Check, ChevronRight, Flag, MessageSquare, Plus, Repeat, Send, Tag, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Bell, Calendar, Check, ChevronRight, Flag, Folder, MessageSquare, Plus, Send, Tag, Trash2, X } from 'lucide-react';
 import { api } from '../api';
-import { dueText, dueTone } from '../lib/dates';
+import { dueTone, type DueTone } from '../lib/dates';
+import { remindLine, whenLine, type Line } from '../lib/lines';
 import { useData } from '../state/data';
 import { usePrefs } from '../state/prefs';
 import { useToast } from '../state/toast';
 import { useUi } from '../state/ui';
 import { useAutosize } from '../ui/hooks';
 import type { Comment } from '../types';
-import { DatePopover, LabelsMenu, PRIORITY_NAMES, PriorityMenu, priorityColour, ProjectDot, ProjectMenu } from './pickers';
+import { LabelsMenu, PRIORITY_NAMES, PriorityMenu, priorityColour, ProjectDot, ProjectMenu } from './pickers';
+import { RemindEditor, WhenEditor } from './TaskEditors';
 
-type Menu = 'project' | 'date' | 'priority' | 'labels' | null;
+type Menu = 'when' | 'remind' | 'priority' | 'project' | 'labels' | null;
 
 const initial = (s: string) => (s.trim()[0] ?? '?').toUpperCase();
 
+/** One line of the task: what is set, in words. Clicking it opens the one place where that is changed. */
+function Row({ icon, line, empty, tone, active, onClick }: { icon: ReactNode; line: Line; empty?: string; tone?: DueTone; active: boolean; onClick?: (e: React.MouseEvent<HTMLElement>) => void }) {
+  const set = !!(line.date || line.main);
+  return (
+    <button className={`line ${active ? 'active' : ''} ${set ? '' : 'empty'}`} disabled={!onClick} aria-haspopup="dialog" aria-expanded={active} onClick={onClick}>
+      {icon}
+      <span className="line-text">
+        <span className="line-main">
+          {line.date && <span className={`chip ${tone ?? ''}`}>{line.date}</span>}
+          {set ? line.main : empty}
+        </span>
+        {line.more.map((m) => (
+          <span key={m} className="line-more">
+            {m}
+          </span>
+        ))}
+      </span>
+      {onClick && <ChevronRight size={16} className="line-go" />}
+    </button>
+  );
+}
+
 export function TaskPanel({ id, onClose }: { id: string; onClose: () => void }) {
-  const { tasks, ready, projectById, updateTask, completeTask, deleteTask, addSubtask, completing } = useData();
+  const { tasks, sections, ready, projectById, updateTask, completeTask, deleteTask, addSubtask, completing } = useData();
   const { use24h } = usePrefs();
   const { openTask } = useUi();
   const { error } = useToast();
@@ -28,6 +52,7 @@ export function TaskPanel({ id, onClose }: { id: string; onClose: () => void }) 
   const [draft, setDraft] = useState('');
   const [sub, setSub] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const editing = useRef(false);
   const titleRef = useAutosize(title);
   const descRef = useAutosize(desc);
 
@@ -49,6 +74,9 @@ export function TaskPanel({ id, onClose }: { id: string; onClose: () => void }) 
 
   if (!task) return null;
   const project = projectById(task.project_id);
+  const section = sections.find((s) => s.id === task.section_id);
+  const when = whenLine(task, use24h);
+  const remind = remindLine(task, use24h);
   const subtasks = tasks.filter((t) => t.parent_id === id);
   const done = completing.has(id);
   const open = (kind: Menu) => (e: React.MouseEvent<HTMLElement>) => {
@@ -79,12 +107,13 @@ export function TaskPanel({ id, onClose }: { id: string; onClose: () => void }) 
 
   return (
     <>
-      <div className="scrim" onClick={onClose} />
+      {/* A click beside an open editor closes the editor, not the task too. */}
+      <div className="scrim" onMouseDown={() => (editing.current = menu !== null)} onClick={() => (editing.current ? (editing.current = false) : onClose())} />
       <aside className="panel" aria-label="Task details">
         <div className="panel-head">
-          <button className="prop-btn crumb" onClick={open('project')} style={{ marginLeft: 0 }}>
+          <span className="crumb">
             <ProjectDot project={project} /> {project?.name ?? 'Inbox'}
-          </button>
+          </span>
           <button className="icon-btn" aria-label="Close" onClick={onClose}>
             <X size={18} />
           </button>
@@ -124,36 +153,22 @@ export function TaskPanel({ id, onClose }: { id: string; onClose: () => void }) 
             onBlur={saveDesc}
           />
 
-          <div className="props">
-            <div className="prop">
-              <label>Date</label>
-              <button className={`prop-btn ${task.due ? '' : 'empty'}`} onClick={open('date')}>
-                {task.due ? (
-                  <>
-                    {task.due.recurrence ? <Repeat size={15} /> : <Calendar size={15} />}
-                    <span className={`chip ${dueTone(task.due.date)}`}>{dueText(task.due, use24h)}</span>
-                    {task.due.recurrence && <span style={{ color: 'var(--text-3)' }}>{task.due.recurrence}</span>}
-                  </>
-                ) : (
-                  <>
-                    <Calendar size={15} /> Add date
-                  </>
-                )}
-              </button>
-            </div>
-            <div className="prop">
-              <label>Priority</label>
-              <button className="prop-btn" onClick={open('priority')}>
-                <Flag size={15} color={priorityColour(task.priority)} fill={task.priority === 4 ? 'none' : priorityColour(task.priority)} /> {PRIORITY_NAMES[task.priority]}
-              </button>
-            </div>
-            <div className="prop">
-              <label>Labels</label>
-              <button className={`prop-btn ${task.labels.length ? '' : 'empty'}`} onClick={open('labels')}>
-                <Tag size={15} />
-                {task.labels.length ? task.labels.map((l) => `%${l}`).join('  ') : 'Add labels'}
-              </button>
-            </div>
+          <div className="lines">
+            <Row icon={<Calendar size={18} />} line={when} empty="Add a date" tone={task.due ? dueTone(task.due.date) : undefined} active={menu === 'when'} onClick={open('when')} />
+            <Row icon={<Bell size={18} />} line={remind} empty="Add a reminder" active={menu === 'remind'} onClick={open('remind')} />
+            <Row
+              icon={<Flag size={18} color={priorityColour(task.priority)} fill={task.priority === 4 ? 'none' : priorityColour(task.priority)} />}
+              line={{ main: PRIORITY_NAMES[task.priority], more: [] }}
+              active={menu === 'priority'}
+              onClick={open('priority')}
+            />
+            <Row
+              icon={<Folder size={18} />}
+              line={{ main: [project?.name ?? 'Inbox', section?.name].filter(Boolean).join(', '), more: [] }}
+              active={menu === 'project'}
+              onClick={task.parent_id ? undefined : open('project')}
+            />
+            <Row icon={<Tag size={18} />} line={{ main: task.labels.join(', '), more: [] }} empty="Add labels" active={menu === 'labels'} onClick={open('labels')} />
           </div>
 
           <div className="section-title">
@@ -241,10 +256,11 @@ export function TaskPanel({ id, onClose }: { id: string; onClose: () => void }) 
         </div>
       </aside>
 
-      {menu === 'date' && <DatePopover anchor={anchor} due={task.due} onChange={(c) => void updateTask(id, c)} onClose={close} />}
+      {menu === 'when' && <WhenEditor anchor={anchor} task={task} onChange={(c) => void updateTask(id, c)} onClose={close} />}
+      {menu === 'remind' && <RemindEditor anchor={anchor} task={task} onChange={(c) => void updateTask(id, c)} onClose={close} />}
       {menu === 'priority' && <PriorityMenu anchor={anchor} value={task.priority} onPick={(p) => void updateTask(id, { priority: p })} onClose={close} />}
       {menu === 'labels' && <LabelsMenu anchor={anchor} value={task.labels} onChange={(labels) => void updateTask(id, { labels })} onClose={close} />}
-      {menu === 'project' && <ProjectMenu anchor={anchor} value={task.project_id} onPick={(pid) => void updateTask(id, { project_id: pid })} onClose={close} />}
+      {menu === 'project' && <ProjectMenu anchor={anchor} value={task.project_id} section={task.section_id} onPick={(project_id, section_id) => void updateTask(id, { project_id, section_id })} onClose={close} />}
     </>
   );
 }

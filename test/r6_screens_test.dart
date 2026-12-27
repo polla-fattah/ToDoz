@@ -196,8 +196,7 @@ void main() {
     expect(find.text('Sam'), findsOneWidget, reason: 'the assignee is shown on the row');
     await tester.tap(find.text('Fix the tap'));
     await tester.pumpAndSettle();
-    expect(find.text('Assigned to'), findsOneWidget);
-    expect(find.text('Sam'), findsWidgets);
+    expect(find.text('Assigned to Sam'), findsOneWidget);
     await close(tester);
   });
 }

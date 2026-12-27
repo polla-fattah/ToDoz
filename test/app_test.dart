@@ -130,7 +130,9 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Write report'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('P2'));
+    await tester.tap(find.byKey(const Key('line-priority')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Priority 2'));
     await settle(tester);
     await tester.scrollUntilVisible(find.widgetWithText(TextField, 'Add sub-task'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Sub-tasks'), findsOneWidget);
@@ -244,16 +246,40 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Dentist'));
       await tester.pumpAndSettle();
-      expect(find.text('Reminders'), findsOneWidget);
-      expect(find.textContaining('Automatic'), findsOneWidget); // 30 minutes before, by default
+      expect(find.text('30 minutes before (automatic)'), findsOneWidget); // by default
 
-      await tester.tap(find.widgetWithText(ActionChip, 'Reminder'));
+      await tester.tap(find.byKey(const Key('line-remind')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('At a time'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('1 hour before'));
       await settle(tester);
       final list = await tester.runAsync(() => repo.watchReminders(id!).first);
       expect(list!.single.spec, '60m');
-      expect(find.text('1 hour before'), findsOneWidget);
+      expect(find.text('1 hour before'), findsNWidgets(2)); // in the editor, and on the line behind it
+      expect(find.textContaining('automatic'), findsNothing);
+
+      await tester.tap(find.byTooltip('Remove 1 hour before'));
+      await settle(tester);
+      expect(await tester.runAsync(() => repo.watchReminders(id!).first), isEmpty);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('line-when')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Deadline'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await settle(tester);
+      expect((await tester.runAsync(() => repo.getTask(id!)))!.deadline, today());
+      expect(find.text('Deadline Today'), findsOneWidget);
+      await tester.tap(find.byTooltip('Remove time'));
+      await settle(tester);
+      expect((await tester.runAsync(() => repo.getTask(id!)))!.dueTime, isNull);
+      await tester.tap(find.byTooltip('Remove date'));
+      await settle(tester);
+      final after = await tester.runAsync(() => repo.getTask(id!));
+      expect((after!.dueDate, after.deadline), (null, today()));
       await finish(tester);
     });
 
@@ -430,7 +456,9 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Write'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ActionChip, 'No duration'));
+      await tester.tap(find.byKey(const Key('line-when')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Takes'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ActionChip, '1h'));
       await settle(tester);

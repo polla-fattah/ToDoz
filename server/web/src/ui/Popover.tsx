@@ -10,11 +10,15 @@ interface PopoverProps {
   className?: string;
   /** Open to the left of the anchor's left edge instead of the right. */
   alignEnd?: boolean;
+  /** Open to the left of the anchor, level with it; on a small screen, as a sheet at the bottom. */
+  beside?: boolean;
+  label?: string;
 }
 
 /** A small floating panel anchored to a button; closes on Escape or a click elsewhere. */
-export function Popover({ anchor, onClose, children, className = '', alignEnd = false }: PopoverProps) {
+export function Popover({ anchor, onClose, children, className = '', alignEnd = false, beside = false, label }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const [sheet, setSheet] = useState(false);
   const [style, setStyle] = useState<CSSProperties>({ visibility: 'hidden' });
 
   useOutside(ref, onClose, [anchor]);
@@ -25,12 +29,18 @@ export function Popover({ anchor, onClose, children, className = '', alignEnd = 
     const a = anchor.getBoundingClientRect();
     const w = el.offsetWidth;
     const h = el.offsetHeight;
+    if (beside) {
+      const room = a.left - w - 40;
+      setSheet(room < 8);
+      setStyle(room < 8 ? {} : { left: room, top: Math.max(8, Math.min(a.top, window.innerHeight - h - 8)) });
+      return;
+    }
     let left = alignEnd ? a.right - w : a.left;
     left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
     let top = a.bottom + 6;
     if (top + h > window.innerHeight - 8) top = Math.max(8, a.top - h - 6); // flip above when there is no room below
     setStyle({ left, top, visibility: 'visible' });
-  }, [anchor, alignEnd, children]);
+  }, [anchor, alignEnd, beside, children]);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -44,9 +54,12 @@ export function Popover({ anchor, onClose, children, className = '', alignEnd = 
   }, [onClose]);
 
   return createPortal(
-    <div ref={ref} className={`popover ${className}`} style={style} role="dialog">
-      {children}
-    </div>,
+    <>
+      {sheet && <div className="sheet-scrim" />}
+      <div ref={ref} className={`popover ${sheet ? 'sheet' : ''} ${className}`} style={style} role="dialog" aria-label={label}>
+        {children}
+      </div>
+    </>,
     document.body,
   );
 }

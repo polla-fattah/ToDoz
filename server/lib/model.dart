@@ -120,6 +120,92 @@ class UserModel {
           },
       ];
 
+  /// The saved places, by name.
+  List<Map<String, Object?>> places() => [
+        for (final e in table('places').entries)
+          if (_live(e.value)) _placeView(e.key),
+      ]..sort((a, b) => '${a['name']}'.toLowerCase().compareTo('${b['name']}'.toLowerCase()));
+
+  Map<String, Object?> _placeView(String id) {
+    final p = _row('places', id)!;
+    return {'id': id, 'name': p['name'], 'lat': p['latitude'], 'lng': p['longitude'], 'radius_m': p['radius_meters'] ?? defaultRadiusMeters};
+  }
+
+  /// Saves a place from `name` and either `lat` and `lng` or a Google Maps `url`.
+  Map<String, Object?> createPlace(Map<String, Object?> body) {
+    final name = body['name'], url = body['url'];
+    if (name is! String || name.trim().isEmpty || name.length > 200) throw ModelError(400, 'Give the place a name of at most 200 characters');
+    var lat = body['lat'], lng = body['lng'];
+    if (url is String && lat == null && lng == null) {
+      final point = _pointOfLink(url);
+      lat = point.latitude;
+      lng = point.longitude;
+    }
+    if (lat is! num || lng is! num) throw ModelError(400, 'A place needs lat and lng, or a full Google Maps link as url');
+    final la = lat.toDouble(), ln = lng.toDouble();
+    if (!validCoordinates(la, ln)) throw ModelError(400, 'lat must be -90 to 90 and lng -180 to 180');
+    for (final e in table('places').entries) {
+      final p = e.value;
+      if (!_live(p) || p['latitude'] is! num || p['longitude'] is! num) continue;
+      if (samePlace('${p['name']}', (p['latitude'] as num).toDouble(), (p['longitude'] as num).toDouble(), name, la, ln)) return _placeView(e.key);
+    }
+    final id = newId();
+    store.applyEdits(userId, source, _newPlace(id, name.trim(), la, ln, defaultLinkRadiusMeters));
+    reload();
+    return _placeView(id);
+  }
+
+  MapLink _pointOfLink(String url) {
+    if (isShortMapLink(url)) {
+      throw ModelError(400, 'That is a short Google Maps link, which holds no coordinates. Open it and use the full link, or send lat and lng');
+    }
+    final link = parseMapLink(url);
+    if (link == null) throw ModelError(400, 'There are no coordinates in that link. Send lat and lng, or a full Google Maps link');
+    return link;
+  }
+
+  List<FieldEdit> _newPlace(String id, String? name, double? lat, double? lng, int radius) => [
+        FieldEdit('places', id, presentColumn, true),
+        FieldEdit('places', id, 'name', name),
+        FieldEdit('places', id, 'latitude', lat),
+        FieldEdit('places', id, 'longitude', lng),
+        FieldEdit('places', id, 'radius_meters', radius),
+        FieldEdit('places', id, 'created_at', _nowSec),
+        FieldEdit('places', id, 'updated_at', _nowSec),
+      ];
+
+  List<FieldEdit> _newPlaceReminder(String taskId, String placeId, LocationTrigger kind) {
+    final id = newId();
+    return [
+      FieldEdit('location_reminders', id, presentColumn, true),
+      FieldEdit('location_reminders', id, 'task_id', taskId),
+      FieldEdit('location_reminders', id, 'place_id', placeId),
+      FieldEdit('location_reminders', id, 'kind', kind.name),
+      FieldEdit('location_reminders', id, 'created_at', _nowSec),
+      FieldEdit('location_reminders', id, 'updated_at', _nowSec),
+    ];
+  }
+
+  /// The edits that give [taskId] exactly the place reminders in [raw]: a list of `{"place_id", "trigger"}`.
+  List<FieldEdit> _placeReminderEdits(String taskId, Object? raw) {
+    const help = 'place_reminders must be a list like [{"place_id": "...", "trigger": "enter"}]';
+    if (raw is! List || raw.length > 20) throw ModelError(400, help);
+    final wanted = <(String, LocationTrigger)>{};
+    for (final r in raw) {
+      final place = r is Map ? r['place_id'] : null;
+      final kind = switch (r is Map ? r['trigger'] : null) { 'enter' => LocationTrigger.arrive, 'exit' => LocationTrigger.leave, _ => null };
+      if (place is! String || kind == null) throw ModelError(400, help);
+      if (!_live(_row('places', place))) throw ModelError(404, 'That place is not saved');
+      wanted.add((place, kind));
+    }
+    final have = _locationReminders(taskId);
+    return [
+      for (final r in have)
+        if (!wanted.contains((r.placeId, r.trigger))) FieldEdit('location_reminders', r.id, presentColumn, false),
+      for (final (place, kind) in wanted.difference({for (final r in have) (r.placeId, r.trigger)})) ..._newPlaceReminder(taskId, place, kind),
+    ];
+  }
+
   Map<String, Object?> taskView(String id) {
     final t = _row('tasks', id)!;
     final places = locationsOf(id);
@@ -140,6 +226,10 @@ class UserModel {
       'reminders': [for (final r in _reminders(id)) r.spec],
       'location': places.firstOrNull,
       if (places.length > 1) 'locations': places,
+      'place_reminders': [
+        for (final r in _locationReminders(id))
+          {'place_id': r.placeId, 'name': _row('places', r.placeId)!['name'], 'trigger': r.trigger == LocationTrigger.arrive ? 'enter' : 'exit'},
+      ],
       'alert_mode': TaskAlert.of(t['alert_mode'] as String?).mode.name,
       'speak_title': t['speak_title'] == 1,
       'is_completed': t['completed_at'] != null,
@@ -467,11 +557,7 @@ class UserModel {
 
     final url = text('url');
     if (url != null && lat == null) {
-      if (isShortMapLink(url)) {
-        throw ModelError(400, 'That is a short Google Maps link, which holds no coordinates. Open it and use the full link, or send lat and lng');
-      }
-      final link = parseMapLink(url);
-      if (link == null) throw ModelError(400, 'There are no coordinates in that link. Send lat and lng, or a full Google Maps link');
+      final link = _pointOfLink(url);
       lat = link.latitude;
       lng = link.longitude;
       name ??= link.label;
@@ -518,15 +604,7 @@ class UserModel {
     }
     if (place == null) {
       place = newId();
-      edits.addAll([
-        FieldEdit('places', place, presentColumn, true),
-        FieldEdit('places', place, 'name', name),
-        FieldEdit('places', place, 'latitude', lat),
-        FieldEdit('places', place, 'longitude', lng),
-        FieldEdit('places', place, 'radius_meters', wantedRadius ?? defaultLinkRadiusMeters),
-        FieldEdit('places', place, 'created_at', stamp),
-        FieldEdit('places', place, 'updated_at', stamp),
-      ]);
+      edits.addAll(_newPlace(place, name, lat, lng, wantedRadius ?? defaultLinkRadiusMeters));
     }
 
     final kind = trigger ?? (samePlaceAsNow ? have.first.trigger : LocationTrigger.arrive);
@@ -538,17 +616,7 @@ class UserModel {
         drop(r.id);
       }
     }
-    if (!kept) {
-      final id = newId();
-      edits.addAll([
-        FieldEdit('location_reminders', id, presentColumn, true),
-        FieldEdit('location_reminders', id, 'task_id', taskId),
-        FieldEdit('location_reminders', id, 'place_id', place),
-        FieldEdit('location_reminders', id, 'kind', kind.name),
-        FieldEdit('location_reminders', id, 'created_at', stamp),
-        FieldEdit('location_reminders', id, 'updated_at', stamp),
-      ]);
-    }
+    if (!kept) edits.addAll(_newPlaceReminder(taskId, place, kind));
     return edits;
   }
 
@@ -673,6 +741,7 @@ class UserModel {
       set('speak_title', _speakTitle(body['speak_title']));
     }
     if (body.containsKey('location')) edits.addAll(_locationEdits(id, body['location']));
+    if (body.containsKey('place_reminders')) edits.addAll(_placeReminderEdits(id, body['place_reminders'] ?? const <Object>[]));
     if (body.containsKey('reminders')) edits.addAll(_reminderEdits(id, body['reminders'] ?? const <String>[]));
     if (body.containsKey('project_id') || body.containsKey('section_id') || body.containsKey('parent_id')) {
       var project = body.containsKey('project_id') ? body['project_id'] as String? : t!['project_id'] as String;

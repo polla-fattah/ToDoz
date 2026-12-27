@@ -7,7 +7,7 @@ import { applyPatch, buildTree, groupByDay } from './tasks';
 function task(id: string, over: Partial<Task> = {}): Task {
   return {
     id, title: id, description: '', project_id: 'p', section_id: null, parent_id: null, priority: 4, labels: [], due: null,
-    deadline: null, duration_minutes: null, reminders: [], is_completed: false, completed_at: null, created_at: '', updated_at: '', order: 0, ...over,
+    deadline: null, duration_minutes: null, reminders: [], place_reminders: [], alert_mode: 'notification', speak_title: false, is_completed: false, completed_at: null, created_at: '', updated_at: '', order: 0, ...over,
   };
 }
 const section = (id: string, order: number): Section => ({ id, project_id: 'p', name: id, order, is_archived: false });

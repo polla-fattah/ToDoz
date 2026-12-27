@@ -1,24 +1,17 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:taskflow_core/sharing.dart' show reactionEmoji;
 
-import 'package:taskflow_core/backup.dart' show inboxId;
-import 'package:taskflow_core/date_parser.dart';
-import 'package:taskflow_core/reminder.dart';
 import '../data/database.dart';
 import '../data/repository.dart';
-import 'alert_controls.dart';
 import 'catalog.dart';
-import 'package:taskflow_core/location.dart' show LocationTrigger;
-import 'location_dialogs.dart';
 import 'attachments_ui.dart';
 import 'common.dart';
+import 'task_lines.dart';
 import 'task_tree.dart';
 import 'task_widgets.dart';
-import 'when_dialogs.dart';
 
 /// The width of the task pane, the same as in the web app.
 const double _paneWidth = 480;
@@ -181,8 +174,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                 onChanged: (_) => _scheduleSave(),
               ),
               const Divider(),
-              _fields(context, catalog, task),
-              const Divider(),
+              TaskLines(task: task, onLabels: () => _pickLabels(context, catalog, task, catalog.labelsFor(task.id))),
               _subtasks(context, catalog, task),
               const Divider(),
               _comments(context, catalog, task),
@@ -191,276 +183,6 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         );
       },
     );
-  }
-
-  Widget _fields(BuildContext context, Catalog catalog, Task task) {
-    final repo = catalog.repo;
-    final cs = Theme.of(context).colorScheme;
-    final now = repo.now;
-    final labels = catalog.labelsFor(task.id);
-    final sections = catalog.sectionsOf(task.projectId);
-    final section = catalog.section(task.sectionId);
-    final isSub = task.parentId != null;
-
-    Widget row(IconData icon, String label, Widget child) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(children: [
-            SizedBox(width: 36, child: Icon(icon, size: 20, color: cs.outline)),
-            SizedBox(width: 78, child: Text(label, style: TextStyle(color: cs.outline))),
-            Expanded(child: Align(alignment: Alignment.centerLeft, child: child)),
-          ]),
-        );
-
-    return Column(children: [
-      row(
-        Icons.event_outlined,
-        'Due',
-        Wrap(spacing: 6, runSpacing: 4, children: [
-          ActionChip(
-            label: Text(task.dueDate == null ? 'No date' : dueLabel(task.dueDate!, now)),
-            onPressed: () async {
-              final current = task.dueDate == null ? null : parseIsoDate(task.dueDate!);
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: current ?? now,
-                firstDate: DateTime(now.year - 2),
-                lastDate: DateTime(now.year + 10),
-              );
-              if (picked != null && context.mounted) {
-                await guarded(context, () => repo.updateTask(task.id, dueDate: Value(formatDate(picked))));
-              }
-            },
-          ),
-          if (task.dueDate != null)
-            ActionChip(
-              avatar: const Icon(Icons.schedule, size: 16),
-              label: Text(task.dueTime == null ? 'Add time' : timeText(context, task.dueTime!)),
-              onPressed: () async {
-                final m = await pickTimeMinutes(context, initial: task.dueTime == null ? null : parseClock(task.dueTime!));
-                if (m != null && context.mounted) await guarded(context, () => repo.updateTask(task.id, dueTime: Value(formatTime(m))));
-              },
-            ),
-          if (task.dueTime != null)
-            ActionChip(
-              avatar: const Icon(Icons.close, size: 16),
-              label: const Text('Remove time'),
-              onPressed: () => repo.updateTask(task.id, dueTime: const Value(null)),
-            ),
-          if (task.dueDate == null) ...[
-            ActionChip(label: const Text('Today'), onPressed: () => repo.updateTask(task.id, dueDate: Value(formatDate(now)))),
-            ActionChip(
-              label: const Text('Tomorrow'),
-              onPressed: () => repo.updateTask(task.id, dueDate: Value(formatDate(dateOnly(now).add(const Duration(days: 1))))),
-            ),
-          ] else
-            ActionChip(
-              label: const Text('Clear'),
-              onPressed: () => repo.updateTask(task.id, dueDate: const Value(null), dueTime: const Value(null), recurrence: const Value(null)),
-            ),
-        ]),
-      ),
-      if (task.dueDate != null)
-        row(
-          Icons.repeat,
-          'Repeat',
-          Wrap(spacing: 6, runSpacing: 4, children: [
-            ActionChip(
-              label: Text(task.recurrence ?? 'Does not repeat'),
-              onPressed: () async {
-                final r = await showRepeatDialog(context, initial: task.recurrence);
-                if (r != null && context.mounted) {
-                  await guarded(context, () => repo.updateTask(task.id, recurrence: Value(r.isEmpty ? null : r)));
-                }
-              },
-            ),
-          ]),
-        ),
-      row(
-        Icons.flag_circle_outlined,
-        'Deadline',
-        Wrap(spacing: 6, runSpacing: 4, children: [
-          ActionChip(
-            label: Text(task.deadline == null ? 'No deadline' : dueLabel(task.deadline!, now)),
-            onPressed: () async {
-              final current = task.deadline == null ? null : parseIsoDate(task.deadline!);
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: current ?? now,
-                firstDate: DateTime(now.year - 2),
-                lastDate: DateTime(now.year + 10),
-                helpText: 'Deadline',
-              );
-              if (picked != null) await repo.updateTask(task.id, deadline: Value(formatDate(picked)));
-            },
-          ),
-          if (task.deadline != null)
-            ActionChip(label: const Text('Clear'), onPressed: () => repo.updateTask(task.id, deadline: const Value(null))),
-        ]),
-      ),
-      row(
-        Icons.timer_outlined,
-        'Duration',
-        Wrap(spacing: 6, runSpacing: 4, children: [
-          ActionChip(
-            label: Text(task.durationMinutes == null ? 'No duration' : formatDuration(task.durationMinutes!)),
-            onPressed: () async {
-              final m = await showDurationDialog(context, initial: task.durationMinutes);
-              if (m == null || !context.mounted) return;
-              await guarded(context, () => repo.updateTask(task.id, durationMinutes: Value(m == 0 ? null : m)));
-            },
-          ),
-        ]),
-      ),
-      row(
-        Icons.notifications_none,
-        'Reminders',
-        Live<List<Reminder>>(
-          id: task.id,
-          create: () => repo.watchReminders(task.id),
-          builder: (context, data) {
-            final list = data ?? const <Reminder>[];
-            return Wrap(spacing: 6, runSpacing: 4, children: [
-              for (final r in list)
-                InputChip(
-                  label: Text(ReminderSpec.decode(r.spec)?.describe(use24h: catalog.use24h) ?? r.spec),
-                  onDeleted: () => repo.removeReminder(r.id),
-                ),
-              if (list.isEmpty && task.dueTime != null && catalog.autoReminderMinutes != null)
-                Chip(
-                  avatar: const Icon(Icons.auto_awesome_outlined, size: 14),
-                  label: Text('Automatic: ${ReminderSpec.before(catalog.autoReminderMinutes!).describe()}'),
-                ),
-              ActionChip(
-                avatar: const Icon(Icons.add, size: 16),
-                label: const Text('Reminder'),
-                onPressed: () async {
-                  final spec = await showReminderDialog(context, hasDueTime: task.dueTime != null);
-                  if (spec != null) await repo.addReminder(task.id, spec);
-                },
-              ),
-            ]);
-          },
-        ),
-      ),
-      row(
-        Icons.place_outlined,
-        'Location',
-        Live<List<LocationReminder>>(
-          id: task.id,
-          create: () => repo.watchLocationReminders(task.id),
-          builder: (context, data) {
-            final list = data ?? const <LocationReminder>[];
-            String placeName(String id) => catalog.places.where((p) => p.id == id).firstOrNull?.name ?? 'Unknown place';
-            return Wrap(spacing: 6, runSpacing: 4, children: [
-              for (final r in list)
-                InputChip(
-                  avatar: const Icon(Icons.place, size: 16),
-                  label: Text('${placeName(r.placeId)} · ${LocationTrigger.decode(r.kind)?.label ?? r.kind}'),
-                  onDeleted: () => repo.removeLocationReminder(r.id),
-                ),
-              ActionChip(
-                avatar: const Icon(Icons.add, size: 16),
-                label: const Text('Location'),
-                onPressed: () => addLocationReminder(context, task.id),
-              ),
-            ]);
-          },
-        ),
-      ),
-      row(
-        Icons.alarm,
-        'Alert',
-        AlertChips(alert: task.alert, onChanged: (a) => guarded(context, () => repo.setAlert(task.id, a))),
-      ),
-      row(
-        Icons.flag_outlined,
-        'Priority',
-        SegmentedButton<int>(
-          showSelectedIcon: false,
-          segments: [for (final p in [1, 2, 3, 4]) ButtonSegment(value: p, label: Text('P$p'))],
-          selected: {task.priority},
-          onSelectionChanged: (s) => repo.updateTask(task.id, priority: s.first),
-        ),
-      ),
-      row(
-        Icons.folder_outlined,
-        'Project',
-        isSub
-            ? Text(catalog.project(task.projectId)?.name ?? '')
-            : TextButton.icon(
-                icon: Icon(Icons.circle, size: 12, color: catalog.colorOf(task.projectId)),
-                label: Text(catalog.project(task.projectId)?.name ?? ''),
-                onPressed: () async {
-                  final items = <(String, String)>[
-                    (inboxId, 'Inbox'),
-                    for (final (p, depth) in catalog.projectTree()) (p.id, '${'    ' * depth}${p.name}'),
-                  ];
-                  final picked = await pickFromList<String>(context, 'Move to project', items, selected: task.projectId);
-                  if (picked != null && picked != task.projectId && context.mounted) {
-                    await guarded(context, () => repo.moveTask(task.id, projectId: picked));
-                  }
-                },
-              ),
-      ),
-      if (!isSub && sections.isNotEmpty)
-        row(
-          Icons.view_agenda_outlined,
-          'Section',
-          TextButton(
-            child: Text(section?.name ?? 'No section'),
-            onPressed: () async {
-              final items = <(String, String)>[('', 'No section'), for (final s in sections) (s.id, s.name)];
-              final picked = await pickFromList<String>(context, 'Section', items, selected: task.sectionId ?? '');
-              if (picked != null && context.mounted) {
-                await guarded(context, () => repo.moveTask(task.id, projectId: task.projectId, sectionId: picked.isEmpty ? null : picked));
-              }
-            },
-          ),
-        ),
-      row(
-        Icons.sell_outlined,
-        'Labels',
-        Wrap(spacing: 6, runSpacing: 4, children: [
-          for (final l in labels)
-            InputChip(
-              label: Text(l.name),
-              avatar: Icon(Icons.sell, size: 14, color: Color(l.color)),
-              onDeleted: () => repo.updateTask(task.id, labelIds: [for (final x in labels) if (x.id != l.id) x.id]),
-            ),
-          ActionChip(
-            avatar: const Icon(Icons.add, size: 16),
-            label: const Text('Label'),
-            onPressed: () => _pickLabels(context, catalog, task, labels),
-          ),
-        ]),
-      ),
-      if (catalog.isShared(task.projectId))
-        row(
-          Icons.person_outline,
-          'Assigned to',
-          TextButton.icon(
-            icon: const Icon(Icons.person_outline, size: 18),
-            label: Text(task.assigneeId == null ? 'Nobody' : catalog.displayName(task.assigneeId)),
-            onPressed: !catalog.canEdit(task.projectId)
-                ? null
-                : () async {
-                    final members = catalog.sharedOf(task.projectId)!.members;
-                    final picked = await pickFromList<String>(
-                      context,
-                      'Assign to',
-                      [('', 'Nobody'), for (final m in members) (m.userId, m.userId == catalog.me ? '${m.name} (you)' : m.name)],
-                      selected: task.assigneeId ?? '',
-                    );
-                    if (picked != null && context.mounted) await guarded(context, () => repo.assignTask(task.id, picked.isEmpty ? null : picked));
-                  },
-          ),
-        ),
-      if (task.assigneeId != null && catalog.isShared(task.projectId) && task.assignedBy != null && task.assignedBy != task.assigneeId)
-        Padding(
-          padding: const EdgeInsets.only(left: 40, bottom: 4),
-          child: Text('Assigned by ${catalog.displayName(task.assignedBy)}', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.outline)),
-        ),
-    ]);
   }
 
   Future<void> _pickLabels(BuildContext context, Catalog catalog, Task task, List<Label> current) async {
