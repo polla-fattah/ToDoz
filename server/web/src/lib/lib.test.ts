@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Section, Task } from '../types';
-import { addDays, clock, dayLabel, dueText, dueTone, monthGrid, nextMonday, parseIso } from './dates';
+import { addDays, clock, dayLabel, dueText, dueTone, monthGrid, nextMonday, parseIso, reminderText } from './dates';
 import { applyColumns, buildColumns, colKey, findColumn, moveAcross, NONE, planCommit, reorderWithin } from './order';
 import { applyPatch, buildTree, groupByDay } from './tasks';
 
 function task(id: string, over: Partial<Task> = {}): Task {
   return {
     id, title: id, description: '', project_id: 'p', section_id: null, parent_id: null, priority: 4, labels: [], due: null,
-    deadline: null, duration_minutes: null, is_completed: false, completed_at: null, created_at: '', updated_at: '', order: 0, ...over,
+    deadline: null, duration_minutes: null, reminders: [], is_completed: false, completed_at: null, created_at: '', updated_at: '', order: 0, ...over,
   };
 }
 const section = (id: string, order: number): Section => ({ id, project_id: 'p', name: id, order, is_archived: false });
@@ -19,6 +19,14 @@ describe('dates', () => {
     expect(nextMonday('2026-10-19')).toBe('2026-10-26'); // a Monday: the following one
     expect(nextMonday('2026-10-21')).toBe('2026-10-26');
     expect(nextMonday('2026-10-25')).toBe('2026-10-26'); // a Sunday
+  });
+
+  it('says a stored reminder in words', () => {
+    expect(['0m', '1m', '30m', '60m', '90m', '1440m', '2880m'].map((r) => reminderText(r))).toEqual([
+      'when due', '1 minute before', '30 minutes before', '1 hour before', '90 minutes before', '1 day before', '2 days before',
+    ]);
+    expect(reminderText('14:00', true)).toBe('at 14:00');
+    expect(reminderText('14:00', false)).toBe('at 2:00 PM');
   });
 
   it('labels days the way people say them', () => {

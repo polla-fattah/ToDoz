@@ -26,6 +26,8 @@ export interface Task {
   due: Due | null;
   deadline: string | null;
   duration_minutes: number | null;
+  /** `30m` is minutes before the due time, `14:00` a time on the due day. */
+  reminders: string[];
   is_completed: boolean;
   completed_at: string | null;
   created_at: string;
@@ -104,6 +106,7 @@ export interface QuickPreview {
   due: Due | null;
   deadline: string | null;
   labels: string[];
+  reminders: string[];
   project: { id: string; name: string | null; typed: string | null; known: boolean };
   section: { id: string | null; name: string | null; typed: string; known: boolean } | null;
   repeat_error: string | null;

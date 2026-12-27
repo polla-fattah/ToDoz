@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Calendar, CornerDownLeft, Flag, Hash, Repeat, Tag, TriangleAlert } from 'lucide-react';
+import { Bell, Calendar, CornerDownLeft, Flag, Hash, Repeat, Tag, TriangleAlert } from 'lucide-react';
 import { api } from '../api';
-import { dueText, dueTone, localNow } from '../lib/dates';
+import { dueText, dueTone, localNow, reminderText } from '../lib/dates';
 import { useData, type AddOptions } from '../state/data';
 import { usePrefs } from '../state/prefs';
 import { useDebounced } from '../ui/hooks';
@@ -109,6 +109,11 @@ export function QuickAdd({ placeholder, autoFocus, keepOpen, onDone, onCancel, d
         {live?.labels.map((l) => (
           <span key={l} className="pill">
             <Tag size={12} /> {l}
+          </span>
+        ))}
+        {live?.reminders.map((r) => (
+          <span key={r} className="pill">
+            <Bell size={12} /> {reminderText(r, use24h)}
           </span>
         ))}
         {live?.repeat_error && <span className="pill warn">{live.repeat_error}</span>}

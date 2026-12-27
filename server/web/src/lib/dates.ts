@@ -32,6 +32,16 @@ export function clock(hhmm: string, use24h: boolean): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
+/** A stored reminder in words: `30m` is "30 minutes before", `14:00` is "at 2:00 PM". */
+export function reminderText(spec: string, use24h = true): string {
+  const before = /^(\d+)m$/.exec(spec);
+  if (!before) return `at ${clock(spec, use24h)}`;
+  const m = Number(before[1]);
+  if (m === 0) return 'when due';
+  const [n, unit] = m % 1440 === 0 ? [m / 1440, 'day'] : m % 60 === 0 ? [m / 60, 'hour'] : [m, 'minute'];
+  return `${n} ${unit}${n === 1 ? '' : 's'} before`;
+}
+
 /** Today, Tomorrow, Yesterday, a weekday within the week, otherwise "12 Nov" (with the year if it is another one). */
 export function dayLabel(iso: string, today = todayIso()): string {
   if (iso === today) return 'Today';
