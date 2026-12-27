@@ -213,10 +213,10 @@ public class AlarmTest {
         set(alarm(1, System.currentTimeMillis(), "a"));
         fire(1);
         out[0] = startService();
-        return Robolectric.buildActivity(AlarmActivity.class, AlarmNotificationsIntent()).setup().get();
+        return Robolectric.buildActivity(AlarmActivity.class, screenIntent()).setup().get();
     }
 
-    private Intent AlarmNotificationsIntent() {
+    private Intent screenIntent() {
         return AlarmService.ringing.get("a").writeTo(new Intent(app, AlarmActivity.class));
     }
 
@@ -248,7 +248,8 @@ public class AlarmTest {
         JSONObject again = AlarmScheduler.stored(app).getJSONObject(0);
         assertEquals("a", again.getString("taskId"));
         assertTrue(Math.abs(again.getLong("at") - before - AlarmScheduler.SNOOZE_MS) < 5000);
-        assertEquals(1, scheduled().size());
+        // The first alarm is still listed too: the test fired it by hand, where Android would have used it up.
+        assertEquals(1, scheduled().stream().filter(x -> x.getTriggerAtMs() == again.optLong("at")).count());
         assertEquals(List.of("taskflow://snooze?id=a&until=" + again.getLong("at")), toldApp());
     }
 
