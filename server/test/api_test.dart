@@ -384,4 +384,22 @@ void main() {
       expect(log, isNot(contains('Authorization')));
     });
   });
+
+  group('columns an older app does not know', () {
+    test('are kept from it, and sent to one that knows them', () async {
+      final phone = await pair(alice);
+      final old = await pair(alice, name: 'Old phone', ip: '5.6.7.8');
+      await sync(phone, changes: [ch('t1', 'title', 'Buy milk', 5000), ch('t1', 'alert_mode', 'alarm', 5001), ch('t1', 'speak_title', 1, 5002)]);
+
+      // An app from before the number existed does not send one.
+      final r = await call('POST', '/v1/sync', token: old, body: {'cursor': 0, 'limit': 500, 'changes': []});
+      expect(r.status, 200, reason: r.text);
+      expect([for (final c in r.json['changes'] as List) (c as Map)['c']], ['title']);
+      expect(r.json['cursor'], 3, reason: 'it moves on past what was held back');
+
+      final now2 = SyncResponse.fromJson((await sync(old, cursor: 0)).json);
+      expect([for (final c in now2.changes) c.col], ['title', 'alert_mode', 'speak_title']);
+      expect(now2.schema, syncSchemaVersion);
+    });
+  });
 }

@@ -7,7 +7,7 @@
 enum SettingsPage { widget, progress, places, sync, integrations, help }
 
 /// Settings that only exist on some devices or in some states; the screen hides the entry when it does not apply.
-enum SettingsNeeds { none, widgetSupport, karma, notifications, linuxBackground }
+enum SettingsNeeds { none, widgetSupport, karma, notifications, phoneAlarms, linuxBackground }
 
 class SettingsEntry {
   const SettingsEntry({
@@ -46,6 +46,7 @@ const settingsEntries = <SettingsEntry>[
   SettingsEntry(id: 'digest', title: 'Daily digest', group: 'Reminders', anchor: 'digest', words: 'morning summary notification what is due reminder'),
   SettingsEntry(id: 'places', title: 'Places', group: 'Reminders', page: SettingsPage.places, words: 'location map arrive leave home work reminder'),
   SettingsEntry(id: 'permission', title: 'Notification permission', group: 'Reminders', anchor: 'permission', needs: SettingsNeeds.notifications, words: 'allow notifications alerts exact alarms battery'),
+  SettingsEntry(id: 'alarms', title: 'Alarm reminders', group: 'Reminders', anchor: 'alarms', needs: SettingsNeeds.phoneAlarms, words: 'ring alarm loud sound vibrate full screen lock test speak read aloud'),
   SettingsEntry(id: 'background', title: 'Show reminders when ToDoz is closed', group: 'Reminders', anchor: 'background', needs: SettingsNeeds.linuxBackground, words: 'linux background closed timer'),
   SettingsEntry(id: 'sync', title: 'Sync', group: 'Sync', page: SettingsPage.sync, words: 'server pair device sign in account phone computer keep in step code invite'),
   SettingsEntry(id: 'applock', title: 'App lock', group: 'Security', anchor: 'applock', words: 'pin fingerprint face password security lock privacy unlock'),

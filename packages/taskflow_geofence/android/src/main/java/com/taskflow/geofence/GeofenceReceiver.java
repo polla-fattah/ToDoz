@@ -23,7 +23,7 @@ import java.util.List;
 /**
  * Android calls this when the phone crosses the edge of a watched place, even if the app is closed. It shows one
  * notification per task that wanted that arrival or departure ("Talk to Sam" - "You arrived at Work"); a tap opens
- * the task in the app.
+ * the task in the app. A task in alarm mode rings instead ({@link AlarmService}).
  */
 public class GeofenceReceiver extends BroadcastReceiver {
     static final String CHANNEL = "location_reminders";
@@ -64,18 +64,26 @@ public class GeofenceReceiver extends BroadcastReceiver {
             for (int j = 0; tasks != null && j < tasks.length(); j++) {
                 JSONObject task = tasks.optJSONObject(j);
                 if (task == null || !wanted.equals(task.optString("trigger"))) continue;
-                if (show(context, place.optString("name"), task.optString("taskId"), task.optString("title"), wanted, ignoreCooldown)) shown++;
+                if (show(context, place.optString("name"), task, wanted, ignoreCooldown)) shown++;
             }
         }
         return shown;
     }
 
-    private static boolean show(Context context, String placeName, String taskId, String title, String kind, boolean ignoreCooldown) {
+    private static boolean show(Context context, String placeName, JSONObject task, String kind, boolean ignoreCooldown) {
+        String taskId = task.optString("taskId");
+        String title = task.optString("title");
+        String text = ("arrive".equals(kind) ? "You arrived at " : "You left ") + placeName;
         SharedPreferences prefs = GeofenceController.prefs(context);
         String key = "last_" + taskId + "_" + placeName + "_" + kind;
         long now = System.currentTimeMillis();
         if (!ignoreCooldown && now - prefs.getLong(key, 0) < COOLDOWN_MS) return false;
         prefs.edit().putLong(key, now).apply();
+
+        if (task.optBoolean("alarm")) {
+            AlarmService.ring(context, new Alarm(taskId, title, text, task.optBoolean("speak")));
+            return true;
+        }
 
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return false;
@@ -94,7 +102,6 @@ public class GeofenceReceiver extends BroadcastReceiver {
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent tap = PendingIntent.getActivity(context, (taskId + placeName + kind).hashCode(), open, flags);
 
-        String text = ("arrive".equals(kind) ? "You arrived at " : "You left ") + placeName;
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(context.getApplicationInfo().icon)
                 .setContentTitle(title)

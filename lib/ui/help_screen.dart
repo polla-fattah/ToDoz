@@ -61,6 +61,7 @@ class HelpScreen extends StatelessWidget {
         row('#project  #"Two words"', 'A project. Then /section for a section.'),
         row('{march 30}', 'A deadline, separate from the due date.'),
         row('!30 min before, !14:00', 'A reminder.'),
+        row('A Google Maps link', 'A reminder when you arrive there. Paste the long link, not a shortened one.'),
 
         sectionTitle('Filters', Icons.filter_list),
         const Text('Save a query as its own view (Browse, Filters). Combine conditions with operators.'),

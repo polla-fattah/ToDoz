@@ -14,10 +14,12 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'package:taskflow_core/date_parser.dart';
 import 'package:taskflow_core/reminder.dart';
+import 'package:taskflow_geofence/taskflow_geofence.dart';
 import '../data/database.dart';
 import '../data/repository.dart';
 import '../sync/share_notifier.dart';
 import '../ui/notification_controls.dart';
+import 'geofence_service.dart';
 import 'linux_background.dart';
 import 'linux_reminders.dart';
 import 'windows_shortcut.dart';
@@ -67,6 +69,7 @@ class NotificationService implements NotificationControls, ShareAlerts {
   DateTime? _lastSync;
   BackgroundReminders? _background;
 
+  static bool get _android => !kIsWeb && Platform.isAndroid;
   static bool get _windows => !kIsWeb && Platform.isWindows;
   static bool get _linux => !kIsWeb && Platform.isLinux;
 
@@ -204,6 +207,19 @@ class NotificationService implements NotificationControls, ShareAlerts {
     );
   }
 
+  @override
+  Future<AlarmReadiness?> alarmReadiness() async {
+    if (!_android) return null;
+    final s = await TaskflowAlarm.status();
+    return s == null ? null : AlarmReadiness(notifications: s.notifications, exact: s.exact, fullScreen: s.fullScreen, audible: s.audible);
+  }
+
+  @override
+  Future<void> openFullScreenSettings() => TaskflowAlarm.allowFullScreen();
+
+  @override
+  Future<void> testAlarm({bool speak = false}) => TaskflowAlarm.test(speak: speak);
+
   /// Rebuilds every scheduled notification from the database. Cheap enough to
   /// call after any change: it cancels what is pending and schedules the next
   /// [_maxScheduled] reminders plus the daily digest.
@@ -228,13 +244,22 @@ class NotificationService implements NotificationControls, ShareAlerts {
                 .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
                 ?.canScheduleExactNotifications()) ??
         true;
+    if (_android) {
+      // Alarms are rung by our own native code: a notification plays its sound only once, and not while on vibrate.
+      final error = await TaskflowAlarm.set([
+        for (final f in fires)
+          if (f.alert.rings) TaskAlarm(id: f.notificationId + 2, at: f.at, taskId: f.taskId, title: f.title, body: _bodyFor(f), speak: f.alert.speakTitle),
+      ]);
+      if (error != null) debugPrint('Could not set the alarms: $error');
+    }
     for (final f in fires) {
+      if (_android && f.alert.rings) continue;
       await _plugin.zonedSchedule(
         id: f.notificationId + 2,
         title: f.title,
         body: _bodyFor(f),
         scheduledDate: tz.TZDateTime.from(f.at, tz.local),
-        notificationDetails: _reminderDetails(f.taskId),
+        notificationDetails: _reminderDetails(f.taskId, f.alert),
         androidScheduleMode: exactOk ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
         payload: f.taskId,
       );
@@ -254,7 +279,7 @@ class NotificationService implements NotificationControls, ShareAlerts {
   Future<void> _syncLinux(DateTime now, int? lead) async {
     final fires = upcomingFires(await repo.reminderTasks(), now.subtract(_queue.grace), autoLeadMinutes: lead, limit: _maxScheduled);
     final items = <QueuedNotification>[
-      for (final f in fires) QueuedNotification(id: f.notificationId + 2, at: f.at, title: f.title, body: _bodyFor(f), taskId: f.taskId),
+      for (final f in fires) QueuedNotification(id: f.notificationId + 2, at: f.at, title: f.title, body: _bodyFor(f), taskId: f.taskId, alarm: f.alert.rings),
     ];
     final raw = await repo.getSetting('digestTime');
     final minutes = (raw == null || raw == 'off') ? null : parseClock(raw);
@@ -302,7 +327,7 @@ class NotificationService implements NotificationControls, ShareAlerts {
           id: item.id,
           title: item.title,
           body: item.body,
-          notificationDetails: item.digest ? _digestDetails : _reminderDetails(item.taskId!),
+          notificationDetails: item.digest ? _digestDetails : _reminderDetails(item.taskId!, TaskAlert(mode: item.alarm ? AlertMode.alarm : AlertMode.notification)),
           payload: item.taskId,
         );
       }
@@ -377,15 +402,21 @@ class NotificationService implements NotificationControls, ShareAlerts {
     );
   }
 
-  NotificationDetails _reminderDetails(String taskId) => NotificationDetails(
-        linux: const LinuxNotificationDetails(
-          urgency: LinuxNotificationUrgency.normal,
-          actions: [
+  /// On Android this is for the reminders that only notify; the ringing ones never get here.
+  NotificationDetails _reminderDetails(String taskId, TaskAlert alert) => NotificationDetails(
+        linux: LinuxNotificationDetails(
+          // A critical notification stays on screen until it is answered, also in Do Not Disturb.
+          urgency: alert.rings ? LinuxNotificationUrgency.critical : LinuxNotificationUrgency.normal,
+          sound: alert.rings ? ThemeLinuxSound('alarm-clock-elapsed') : null,
+          actions: const [
             LinuxNotificationAction(key: _completeAction, label: 'Complete'),
             LinuxNotificationAction(key: _snoozeAction, label: 'Snooze 10 min'),
           ],
         ),
         windows: WindowsNotificationDetails(
+          scenario: alert.rings ? WindowsNotificationScenario.alarm : null,
+          duration: alert.rings ? WindowsNotificationDuration.long : null,
+          audio: alert.rings ? WindowsNotificationAudio.preset(sound: WindowsNotificationSound.alarm1, shouldLoop: true) : null,
           actions: [
             WindowsAction(content: 'Complete', arguments: '$_completeAction:$taskId'),
             WindowsAction(content: 'Snooze 10 min', arguments: '$_snoozeAction:$taskId'),
@@ -464,6 +495,7 @@ Future<void> notificationBackgroundHandler(NotificationResponse r) async {
     final service = NotificationService(repo);
     await service.init();
     await service.sync();
+    await syncGeofencesQuietly(repo); // a completed task must not remind at its place either
   } finally {
     await db.close();
   }
@@ -490,6 +522,13 @@ class NotificationSync with WidgetsBindingObserver {
   late final List<StreamSubscription<Object?>> _subs;
   Timer? _timer;
 
+  Timer? _rereadLater;
+
+  void _reread() {
+    db.markTablesUpdated([db.tasks, db.reminders, db.completions]);
+    _later();
+  }
+
   void _later() {
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 800), () => service.sync());
@@ -498,14 +537,17 @@ class NotificationSync with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Another isolate may have written to the file; make open screens re-read it.
-      db.markTablesUpdated([db.tasks, db.reminders, db.completions]);
-      _later();
+      // Another isolate may have written to the file; make open screens re-read it. Again a little later: a button
+      // pressed on the alarm screen is still being carried out when the app comes back to the front.
+      _reread();
+      _rereadLater?.cancel();
+      _rereadLater = Timer(const Duration(seconds: 3), _reread);
     }
   }
 
   void dispose() {
     _timer?.cancel();
+    _rereadLater?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

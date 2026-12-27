@@ -100,6 +100,10 @@ function summariseTask(t) {
   if (t.description) out.description = t.description;
   if (t.section_id) out.section_id = t.section_id;
   if (t.parent_id) out.parent_id = t.parent_id;
+  if (t.location) out.location = t.location;
+  if (t.locations) out.locations = t.locations;
+  if (t.alert_mode) out.alert_mode = t.alert_mode; // absent from a server older than the field
+  if (t.speak_title) out.speak_title = true;
   if (t.is_completed) out.is_completed = true;
   return out;
 }
@@ -128,26 +132,51 @@ export function createTools(getClient, now = () => new Date()) {
     description: 'Project name or id (see list_projects). Leave out for the Inbox. A #Project written in the text takes priority.',
   };
 
+  const alertProps = {
+    location: {
+      type: 'object',
+      description:
+        'Remind at a place; the Android phone watches it. Give lat and lng, or a full Google Maps link as url, or only the name of a saved place.',
+      properties: {
+        name: { type: 'string', description: 'What the place is called.' },
+        lat: { type: 'number', minimum: -90, maximum: 90 },
+        lng: { type: 'number', minimum: -180, maximum: 180 },
+        radius_m: { type: 'integer', minimum: 100, maximum: 5000, description: 'How close counts as being there, in metres (default 200).' },
+        trigger: { type: 'string', enum: ['enter', 'exit'], default: 'enter', description: '"enter" reminds on arriving, "exit" on leaving.' },
+        url: { type: 'string', description: 'A full Google Maps link (short maps.app.goo.gl links hold no coordinates).' },
+      },
+      additionalProperties: false,
+    },
+    alert_mode: {
+      type: 'string',
+      enum: ['notification', 'alarm'],
+      description: '"notification" (default), or "alarm" to ring on the Android phone like an alarm clock until it is answered.',
+    },
+    speak_title: { type: 'boolean', description: 'With alert_mode "alarm": also read the title aloud.' },
+  };
+
   return [
     {
       name: 'add_task',
       description:
         'Add a task to ToDoz from a Quick Add line. The line is understood the way the ToDoz apps understand it: ' +
         'dates and times ("tomorrow 5pm", "every monday"), priority (p1 is most urgent, p4 least), #Project, @label or %label, and /Section. ' +
-        'Example: "Submit revisions tomorrow 4pm p1 #Research %writing". Returns the task that was created.',
+        'Example: "Submit revisions tomorrow 4pm p1 #Research %writing". Give location to remind at a place, and alert_mode "alarm" ' +
+        'for a reminder that must not be missed. Returns the task that was created.',
       inputSchema: {
         type: 'object',
         properties: {
           text: { type: 'string', description: 'The Quick Add line, e.g. "Buy milk tomorrow 5pm p2 #Home".' },
           project: projectProp,
+          ...alertProps,
         },
         required: ['text'],
       },
       annotations: { title: 'Add a task', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-      async handler({ text, project }) {
+      async handler({ text, project, location, alert_mode, speak_title }) {
         const client = getClient();
         const projectId = await resolveProject(client, project);
-        const task = await client.request('POST', '/quick-add', { body: { text, project_id: projectId, today: localNow(now()) } });
+        const task = await client.request('POST', '/quick-add', { body: { text, project_id: projectId, today: localNow(now()), location, alert_mode, speak_title } });
         return json({ created: summariseTask(task) });
       },
     },

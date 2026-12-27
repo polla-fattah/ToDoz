@@ -142,3 +142,10 @@ test('configuration errors say what to fix', () => {
   assert.equal(ok.origin, 'https://todoz.example.com');
   assert.equal(loadConfig({ TODOZ_URL: 'http://localhost:8080', TODOZ_TOKEN: TOKEN }).origin, 'http://localhost:8080');
 });
+
+test('add_task passes on a location and an alarm, and shows what the server says back', async () => {
+  const location = { name: 'Ramada Hotel', lat: 36.1918633, lng: 43.9553303, radius_m: 250, trigger: 'enter' };
+  const out = JSON.parse(await toolsFor(TOKEN).add_task({ text: 'Buy medicine', location, alert_mode: 'alarm', speak_title: true }));
+  assert.deepEqual(lastRequest().body, { text: 'Buy medicine', today: '2026-10-23T14:05', location, alert_mode: 'alarm', speak_title: true });
+  assert.deepEqual([out.created.location, out.created.alert_mode, out.created.speak_title], [location, 'alarm', true]);
+});

@@ -51,11 +51,12 @@ const sharedTables = {'projects', 'sections', 'tasks', 'comments', 'attachments'
 
 /// Columns each person keeps for themselves even on a shared row: where the
 /// project sits in their own tree, their own favourites and view layout,
-/// and what they have collapsed.
+/// what they have collapsed, and how a task's reminders alert them.
 const personalColumns = <String, Set<String>>{
   'projects': {'parent_id', 'sort_order', 'is_favorite', 'is_archived', 'view_options'},
   'sections': {'is_collapsed'},
-  'tasks': {'is_collapsed'},
+  // How a task's reminders sound is each person's own: one member's alarm must not ring on everyone's phone.
+  'tasks': {'is_collapsed', 'alert_mode', 'speak_title'},
 };
 
 bool isPersonalColumn(String table, String column) => personalColumns[table]?.contains(column) ?? false;

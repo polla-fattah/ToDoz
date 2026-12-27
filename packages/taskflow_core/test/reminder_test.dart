@@ -145,4 +145,15 @@ void main() {
       expect(nextDueAfterCompletion(recurrence: r('every day until oct 14'), dueDate: '2026-10-14', completedAt: now), isNull);
     });
   });
+
+  test('every reminder of a task carries how the task alerts', () {
+    const alarm = TaskAlert(mode: AlertMode.alarm, speakTitle: true);
+    final fires = upcomingFires([
+      ReminderTask(id: 'a', title: 'A', dueDate: '2026-10-19', dueTime: '17:00', reminders: const [ReminderSpec.at(600)], snoozedUntil: DateTime(2026, 10, 19, 9, 10), alert: alarm),
+      const ReminderTask(id: 'b', title: 'B', dueDate: '2026-10-19', dueTime: '18:00'),
+    ], DateTime(2026, 10, 19, 9));
+    expect([for (final f in fires) (f.taskId, f.alert.rings, f.alert.speakTitle)], [('a', true, true), ('a', true, true), ('a', true, true), ('b', false, false)]);
+    expect(TaskAlert.of('something newer').rings, isFalse);
+    expect(TaskAlert.of(null).rings, isFalse);
+  });
 }

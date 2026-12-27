@@ -924,4 +924,142 @@ void main() {
       expect(text, contains('ask'));
     });
   });
+
+  group('reminding at a place, and alarms', () {
+    late String t;
+    setUp(() => t = tokenFor(alice));
+
+    const ramada = {'name': 'Ramada Hotel & Suites by Wyndham Erbil 32 Park', 'lat': 36.1918633, 'lng': 43.9553303, 'radius_m': 250, 'trigger': 'enter'};
+
+    /// What the phone gets of [table] at its next sync, as row -> column -> value (deleted rows left out).
+    Map<String, Map<String, Object?>> onPhone(String table) => store.snapshot(alice.id)[table] ?? {};
+
+    test('a GPS task with an alarm is made, returned everywhere, and stored the way the phone reads it', () async {
+      final made = await addTask(t, 'Buy medicine for Sanat p1', {'location': ramada, 'alert_mode': 'alarm', 'speak_title': true});
+      expect(made['title'], 'Buy medicine for Sanat');
+      for (final view in [made, (await run(t, 'get_task', {'task_id': made['id']}))['task'] as Map, (await listed(t)).single]) {
+        expect(view['location'], ramada);
+        expect((view['alert_mode'], view['speak_title']), ('alarm', true));
+      }
+      final place = onPhone('places').entries.single;
+      expect(place.value, containsPair('latitude', 36.1918633));
+      expect(place.value, containsPair('longitude', 43.9553303));
+      expect(place.value, containsPair('radius_meters', 250));
+      final reminder = onPhone('location_reminders').values.single;
+      expect((reminder['task_id'], reminder['place_id'], reminder['kind']), (made['id'], place.key, 'arrive'));
+      final task = onPhone('tasks')[made['id']]!;
+      expect((task['alert_mode'], task['speak_title']), ('alarm', 1));
+    });
+
+    test('a plain task has an ordinary notification and no location', () async {
+      final made = await addTask(t, 'Plain');
+      expect((made['alert_mode'], made.containsKey('location'), made.containsKey('speak_title')), ('notification', false, false));
+      final got = (await run(t, 'get_task', {'task_id': made['id']}))['task'] as Map;
+      expect(got.containsKey('location'), isTrue);
+      expect(got['location'], isNull);
+    });
+
+    test('the defaults are entering, and 200 metres', () async {
+      final made = await addTask(t, 'Pick up parcel', {'location': {'name': 'Post office', 'lat': 36, 'lng': 44}});
+      expect(made['location'], {'name': 'Post office', 'lat': 36.0, 'lng': 44.0, 'radius_m': 200, 'trigger': 'enter'});
+    });
+
+    test('update_task sets, adjusts, replaces and clears it, and leaves it alone when it is not named', () async {
+      final id = (await addTask(t, 'Talk to Sam'))['id'];
+      Future<Object?> update(Map<String, Object?> change) async => ((await run(t, 'update_task', {'task_id': id, ...change}))['updated'] as Map)['location'];
+
+      expect(await update({'location': ramada, 'alert_mode': 'alarm'}), ramada);
+      expect(await update({'priority': 2}), ramada);
+      expect(await update({'location': {'trigger': 'exit'}}), {...ramada, 'trigger': 'exit'});
+      expect(await update({'location': {'radius_m': 400}}), {...ramada, 'trigger': 'exit', 'radius_m': 400});
+      expect(onPhone('places'), hasLength(1), reason: 'the same place was adjusted');
+      expect(await update({'location': {'name': 'Work', 'lat': 36.2, 'lng': 44.01}}), {'name': 'Work', 'lat': 36.2, 'lng': 44.01, 'radius_m': 200, 'trigger': 'enter'});
+      expect(onPhone('location_reminders'), hasLength(1));
+      expect(await update({'location': null}), isNull);
+      expect(onPhone('location_reminders'), isEmpty);
+      final after = (await run(t, 'update_task', {'task_id': id, 'alert_mode': 'notification'}))['updated'] as Map;
+      expect(after['alert_mode'], 'notification');
+    });
+
+    test('a place is used again, by its name alone too, and other tasks keep their circle', () async {
+      final first = (await addTask(t, 'One', {'location': ramada}))['id'];
+      await addTask(t, 'Two', {'location': ramada});
+      expect(onPhone('places'), hasLength(1));
+      final byName = await addTask(t, 'Three', {'location': {'name': 'ramada hotel & suites by wyndham erbil 32 park', 'trigger': 'exit'}});
+      expect(byName['location'], {...ramada, 'trigger': 'exit'});
+      expect(onPhone('places'), hasLength(1));
+      await run(t, 'update_task', {'task_id': byName['id'], 'location': {'radius_m': 500}});
+      expect(((await run(t, 'get_task', {'task_id': byName['id']}))['task'] as Map)['location'], {...ramada, 'trigger': 'exit', 'radius_m': 500});
+      expect(((await run(t, 'get_task', {'task_id': first}))['task'] as Map)['location'], ramada);
+      expect(await refused(t, 'add_task', {'text': 'Four', 'location': {'name': 'Nowhere'}}), contains('No saved place'));
+    });
+
+    test('a Google Maps link works as url and inside a Quick Add line', () async {
+      const link = 'https://www.google.com/maps/place/Ramada+Hotel/@36.19,43.95,17z/data=!3m1!4b1!4m6!3m5!1s0x0!8m2!3d36.1918633!4d43.9553303';
+      const at = {'name': 'Ramada Hotel', 'lat': 36.1918633, 'lng': 43.9553303, 'radius_m': 200, 'trigger': 'enter'};
+      expect((await addTask(t, 'A', {'location': {'url': link}}))['location'], at);
+      final typed = await addTask(t, 'Collect badge $link p2');
+      expect((typed['title'], typed['priority']), ('Collect badge', 2));
+      expect(typed['location'], at);
+      expect((await run(t, 'parse_preview', {'text': 'Collect badge $link'}))['location'], at);
+      expect(await refused(t, 'add_task', {'text': 'B', 'location': {'url': 'https://maps.app.goo.gl/abc123'}}), contains('short Google Maps link'));
+    });
+
+    test('bulk_create_tasks and bulk_update_tasks take them too', () async {
+      final r = await run(t, 'bulk_create_tasks', {
+        'tasks': [
+          {'text': 'With alarm', 'location': ramada, 'alert_mode': 'alarm'},
+          'Plain',
+          {'text': 'Broken', 'location': {'lat': 91, 'lng': 0}},
+        ],
+      });
+      final created = (r['created'] as List).cast<Map>();
+      expect([for (final c in created) [c['title'], c['alert_mode'], c['location']]], [['With alarm', 'alarm', ramada], ['Plain', 'notification', null]]);
+      expect((r['failed'] as List).single['error'], contains('lat must be'));
+      expect(await titles(t), isNot(contains('Broken')));
+      final u = await run(t, 'bulk_update_tasks', {'task_ids': [for (final c in created) c['id']], 'changes': {'alert_mode': 'alarm', 'location': null}});
+      expect([for (final c in (u['updated'] as List).cast<Map>()) (c['alert_mode'], c['location'])], [('alarm', null), ('alarm', null)]);
+    });
+
+    test('nonsense is refused with a reason, and nothing is left behind', () async {
+      for (final (args, why) in <(Map<String, Object?>, String)>[
+        ({'location': {'lat': 1}}, 'both lat and lng'),
+        ({'location': {'lat': '36', 'lng': 44}}, 'must be a number'),
+        ({'location': {'lat': 36, 'lng': 200}}, 'lng -180 to 180'),
+        ({'location': {'lat': 36, 'lng': 44, 'radius_m': 5}}, 'radius_m'),
+        ({'location': {'lat': 36, 'lng': 44, 'trigger': 'near'}}, 'trigger'),
+        ({'location': {'lat': 36, 'lon': 44}}, 'no field "lon"'),
+        ({'location': {}}, 'location needs'),
+        ({'location': 'home'}, 'must be an object'),
+        ({'alert_mode': 'siren'}, 'alert_mode must be "notification" or "alarm"'),
+        ({'speak_title': 'yes'}, 'speak_title'),
+      ]) {
+        expect(await refused(t, 'add_task', {'text': 'x', ...args}), contains(why), reason: '$args');
+      }
+      expect(await titles(t), isEmpty);
+      expect(onPhone('places'), isEmpty);
+    });
+
+    test('the schemas of all tools that make or change a task describe the fields', () async {
+      final tools = {for (final x in (await post('/mcp', rpc('tools/list'), token: t)).json['result']['tools'] as List) x['name']: x['inputSchema']['properties'] as Map};
+      for (final p in [
+        tools['add_task']!, tools['update_task']!, //
+        tools['bulk_create_tasks']!['tasks']['items']['properties'] as Map, tools['bulk_update_tasks']!['changes']['properties'] as Map,
+      ]) {
+        expect(p['alert_mode']['enum'], ['notification', 'alarm']);
+        expect(p['location']['type'], ['object', 'null']);
+        expect((p['location']['properties'] as Map).keys, containsAll(['name', 'lat', 'lng', 'radius_m', 'trigger']));
+        expect(p['speak_title']['type'], 'boolean');
+      }
+    });
+
+    test('the REST API takes and returns them', () async {
+      final id = await rest(t, '/api/v1/tasks', {'title': 'From a script', 'location': ramada, 'alert_mode': 'alarm'});
+      final r = await api(Request('GET', Uri.parse('http://localhost/api/v1/tasks/$id'), headers: {'x-forwarded-for': '1.2.3.4', 'authorization': 'Bearer $t'}));
+      final view = jsonDecode(await r.readAsString()) as Map;
+      expect([view['location'], view['alert_mode'], view['speak_title']], [ramada, 'alarm', false]);
+      final quick = await rest(t, '/api/v1/quick-add', {'text': 'Quick', 'location': ramada, 'alert_mode': 'alarm'});
+      expect(((await run(t, 'get_task', {'task_id': quick}))['task'] as Map)['alert_mode'], 'alarm');
+    });
+  });
 }

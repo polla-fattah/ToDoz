@@ -60,9 +60,38 @@ ReminderSpec? parseReminderText(String text) {
   return null;
 }
 
+/// How loudly a task's reminders (at a time or at a place) ask for attention.
+enum AlertMode {
+  /// An ordinary notification.
+  notification,
+
+  /// Rings like an alarm clock until it is answered.
+  alarm;
+
+  static AlertMode? decode(String? text) {
+    for (final m in values) {
+      if (m.name == text) return m;
+    }
+    return null;
+  }
+}
+
+/// How a task's reminders alert: the mode, and whether an alarm also reads the title aloud.
+class TaskAlert {
+  const TaskAlert({this.mode = AlertMode.notification, this.speakTitle = false});
+
+  /// From stored text; anything unknown (from a newer app) is an ordinary notification.
+  factory TaskAlert.of(String? mode, {bool speakTitle = false}) => TaskAlert(mode: AlertMode.decode(mode) ?? AlertMode.notification, speakTitle: speakTitle);
+
+  final AlertMode mode;
+  final bool speakTitle;
+
+  bool get rings => mode == AlertMode.alarm;
+}
+
 /// A concrete notification: which task, when, and why.
 class Fire {
-  const Fire({required this.taskId, required this.at, required this.title, required this.spec, required this.automatic});
+  const Fire({required this.taskId, required this.at, required this.title, required this.spec, required this.automatic, this.alert = const TaskAlert()});
   final String taskId;
   final DateTime at;
   final String title;
@@ -70,6 +99,8 @@ class Fire {
 
   /// True for the automatic reminder added to a task with a due time.
   final bool automatic;
+
+  final TaskAlert alert;
 
   /// A stable id for the OS notification: the same task and reminder always
   /// map to the same number, so rescheduling replaces rather than duplicates.
@@ -93,6 +124,7 @@ class ReminderTask {
     this.dueTime,
     this.reminders = const [],
     this.snoozedUntil,
+    this.alert = const TaskAlert(),
   });
   final String id;
   final String title;
@@ -102,6 +134,7 @@ class ReminderTask {
 
   /// Set by "snooze"; fires once at this moment regardless of the due date.
   final DateTime? snoozedUntil;
+  final TaskAlert alert;
 }
 
 /// The reminders that should fire after [now], soonest first, at most [limit].
@@ -119,7 +152,7 @@ List<Fire> upcomingFires(
   final out = <Fire>[];
   for (final t in tasks) {
     if (t.snoozedUntil != null && t.snoozedUntil!.isAfter(now)) {
-      out.add(Fire(taskId: t.id, at: t.snoozedUntil!, title: t.title, spec: const ReminderSpec.before(0), automatic: false));
+      out.add(Fire(taskId: t.id, at: t.snoozedUntil!, title: t.title, spec: const ReminderSpec.before(0), automatic: false, alert: t.alert));
     }
     final date = t.dueDate == null ? null : parseIsoDate(t.dueDate!);
     if (date == null) continue;
@@ -132,12 +165,12 @@ List<Fire> upcomingFires(
           : DateTime(date.year, date.month, date.day, r.timeMinutes! ~/ 60, r.timeMinutes! % 60);
       if (at == null || !at.isAfter(now)) continue;
       used.add(at);
-      out.add(Fire(taskId: t.id, at: at, title: t.title, spec: r, automatic: false));
+      out.add(Fire(taskId: t.id, at: at, title: t.title, spec: r, automatic: false, alert: t.alert));
     }
     if (due != null && autoLeadMinutes != null) {
       final at = due.subtract(Duration(minutes: autoLeadMinutes));
       if (at.isAfter(now) && !used.contains(at)) {
-        out.add(Fire(taskId: t.id, at: at, title: t.title, spec: ReminderSpec.before(autoLeadMinutes), automatic: true));
+        out.add(Fire(taskId: t.id, at: at, title: t.title, spec: ReminderSpec.before(autoLeadMinutes), automatic: true, alert: t.alert));
       }
     }
   }

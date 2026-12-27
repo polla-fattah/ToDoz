@@ -13,6 +13,7 @@ import '../data/database.dart';
 import '../data/repository.dart';
 import '../sync/background_sync.dart';
 import '../sync/secure_token_store.dart';
+import 'geofence_service.dart';
 import 'notification_service.dart';
 import 'widget_style.dart';
 
@@ -209,7 +210,20 @@ Future<void> switchWidgetSource(Repo repo, {required Future<void> Function() red
   await redraw();
 }
 
-/// Runs in a background isolate when a task's circle is tapped in the widget (taskflow://complete?id=...).
+/// Carries out `taskflow://complete?id=...` or `taskflow://snooze?id=...&until=milliseconds`.
+Future<void> applyTaskLink(Repo repo, Uri uri) async {
+  final id = uri.queryParameters['id'];
+  if (id == null || id.isEmpty) return;
+  if (uri.host == 'complete') {
+    await repo.completeTask(id);
+  } else if (uri.host == 'snooze') {
+    final until = int.tryParse(uri.queryParameters['until'] ?? '');
+    await repo.snoozeTask(id, until == null ? repo.now.add(const Duration(minutes: 10)) : DateTime.fromMillisecondsSinceEpoch(until));
+  }
+}
+
+/// Runs in a background isolate when a task's circle is tapped in the widget (taskflow://complete?id=...), or when Done
+/// or Snooze is pressed on a ringing alarm (the latter as `taskflow://snooze?id=...&until=milliseconds`).
 /// Opens its own database connection, completes the task with the same rules as the app, syncs, then redraws
 /// the widget and rebuilds the reminders (a completed task must not remind).
 @pragma('vm:entry-point')
@@ -233,14 +247,14 @@ Future<void> widgetBackgroundCallback(Uri? uri) async {
     }
     return;
   }
-  if (uri.host != 'complete') return;
+  if (uri.host != 'complete' && uri.host != 'snooze') return;
   final id = uri.queryParameters['id'];
   if (id == null || id.isEmpty) return;
   final db = AppDatabase(driftDatabase(name: 'taskflow'));
   try {
     final repo = Repo(db);
     try {
-      await repo.completeTask(id);
+      await applyTaskLink(repo, uri);
     } on RuleException {
       // For example a read-only member's task: leave it, the widget redraws below.
     }
@@ -254,6 +268,7 @@ Future<void> widgetBackgroundCallback(Uri? uri) async {
     final notifications = NotificationService(repo);
     await notifications.init();
     await notifications.sync();
+    await syncGeofencesQuietly(repo); // a completed task must not remind at its place either
   } finally {
     await db.close();
   }

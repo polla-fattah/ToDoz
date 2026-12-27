@@ -101,6 +101,7 @@ class TaskRec {
     this.sortOrder = 0,
     this.isCollapsed = false,
     this.labelIds = const [],
+    this.alert = const TaskAlert(),
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
   final String id;
@@ -119,6 +120,7 @@ class TaskRec {
   final int sortOrder;
   final bool isCollapsed;
   final List<String> labelIds;
+  final TaskAlert alert;
   final DateTime createdAt;
 
   Map<String, Object?> toJson() => {
@@ -128,6 +130,7 @@ class TaskRec {
         'recurrence': recurrence, 'deadline': deadline, 'durationMinutes': durationMinutes,
         'completedAt': completedAt?.toUtc().toIso8601String(),
         'sortOrder': sortOrder, 'isCollapsed': isCollapsed,
+        'alertMode': alert.mode.name, 'speakTitle': alert.speakTitle,
         'labelIds': labelIds, 'createdAt': createdAt.toUtc().toIso8601String(),
       };
 }
@@ -354,6 +357,7 @@ Bundle _fromV2(Map<String, Object?> j) {
       sortOrder: (t['sortOrder'] as int?) ?? 0,
       isCollapsed: t['isCollapsed'] == true,
       labelIds: (t['labelIds'] as List? ?? const []).cast<String>(),
+      alert: TaskAlert.of(t['alertMode'] as String?, speakTitle: t['speakTitle'] == true),
       createdAt: t['createdAt'] == null ? null : DateTime.parse(t['createdAt'] as String),
     );
   }).toList();

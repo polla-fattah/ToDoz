@@ -95,7 +95,47 @@ void main() {
       final json = plan.single.toJson();
       expect(json['radius'], minRadiusMeters, reason: 'a 5 m radius is raised to what geofences can do');
       expect(json['name'], 'Home');
-      expect((json['tasks']! as List).single, {'taskId': 't3', 'title': 'Water the plants', 'trigger': 'arrive'});
+      expect((json['tasks']! as List).single, {'taskId': 't3', 'title': 'Water the plants', 'trigger': 'arrive', 'alarm': false, 'speak': false});
+    });
+  });
+
+  group('map links', () {
+    const pin = (36.1918633, 43.9553303);
+    test('a full Google Maps link gives the pin, not the middle of the screen', () {
+      final at = parseMapLink('https://www.google.com/maps/place/Ramada+Hotel+%26+Suites/@36.1900000,43.9500000,17z/data=!3m1!4b1!4m6!3m5!1s0x4007:0x1!8m2!3d36.1918633!4d43.9553303!16s%2Fg%2F1')!;
+      expect(((at.latitude, at.longitude), at.name), (pin, 'Ramada Hotel & Suites'));
+    });
+    test('the other ways Google writes a point', () {
+      for (final link in [
+        'https://maps.google.com/?q=36.1918633,43.9553303',
+        'https://maps.google.com/maps?q=loc:36.1918633,43.9553303',
+        'https://www.google.com/maps/search/?api=1&query=36.1918633%2C43.9553303',
+        'https://www.google.com/maps/search/36.1918633,+43.9553303',
+        'https://www.google.com/maps/dir/?api=1&destination=36.1918633,43.9553303',
+        'https://www.google.co.uk/maps/@36.1918633,43.9553303,15z',
+        'geo:36.1918633,43.9553303?z=15',
+        'geo:0,0?q=36.1918633,43.9553303',
+      ]) {
+        final at = parseMapLink(link);
+        expect(at == null ? null : (at.latitude, at.longitude), pin, reason: link);
+        expect(at!.name, isNull, reason: link);
+        expect(at.label, '36.19186, 43.95533');
+      }
+      expect(parseMapLink('geo:0,0?q=36.1918633,43.9553303(Ramada Hotel)')!.name, 'Ramada Hotel');
+      expect(parseMapLink('https://www.google.com/maps/place/-33.8568,151.2153')!.latitude, -33.8568);
+      expect(parseMapLink("https://www.google.com/maps/place/36%C2%B011'30.7%22N+43%C2%B057'19.2%22E/@36.19,43.95,17z/data=!8m2!3d36.1918633!4d43.9553303")!.name, isNull);
+    });
+    test('anything else is not a point', () {
+      for (final link in [
+        'https://maps.app.goo.gl/AbCdEf', 'https://example.com/maps/@36.19,43.95,17z', 'https://google.com.evil.example/maps/@36.19,43.95,17z', //
+        'https://www.google.com/search?q=36.19,43.95', 'https://www.google.com/maps/place/Erbil', 'https://www.google.com/maps/@95.0,43.95,17z', //
+        'geo:0,0?q=Erbil', 'just text', '', 'https://www.google.com/maps/place/%E0%A4%A/@36.19,43.95,17z', 'http://[bad',
+      ]) {
+        expect(parseMapLink(link), isNull, reason: link);
+      }
+      expect(isShortMapLink('https://maps.app.goo.gl/AbCdEf'), isTrue);
+      expect(isShortMapLink('https://goo.gl/maps/AbCdEf'), isTrue);
+      expect(isShortMapLink('https://www.google.com/maps'), isFalse);
     });
   });
 }

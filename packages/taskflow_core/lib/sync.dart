@@ -24,7 +24,7 @@ const syncSchema = <String, List<String>>{
   'tasks': [
     'title', 'description', 'project_id', 'section_id', 'parent_id', 'priority', 'due_date', 'due_time',
     'recurrence', 'deadline', 'duration_minutes', 'completed_at', 'sort_order', 'is_collapsed',
-    'assignee_id', 'assigned_by', 'created_at', 'updated_at', 'deleted_at',
+    'assignee_id', 'assigned_by', 'alert_mode', 'speak_title', 'created_at', 'updated_at', 'deleted_at',
   ],
   'task_labels': [],
   'comments': ['task_id', 'body', 'author_id', 'created_at', 'updated_at', 'deleted_at'],
@@ -38,6 +38,25 @@ const syncSchema = <String, List<String>>{
   'activity': ['event', 'entity_type', 'entity_id', 'project_id', 'title', 'field', 'old_value', 'new_value', 'at_ms', 'device'],
   'filters': ['name', 'query', 'color', 'is_favorite', 'sort_order', 'view_options', 'created_at', 'updated_at', 'deleted_at'],
 };
+
+/// Which columns this code knows, as a number both sides tell each other. An older app or server refuses a whole
+/// message that names a column it does not know, so a column added after the first release is listed in
+/// [_columnsSince] and only sent to a side that said it knows it. A side that says nothing is version 1.
+const syncSchemaVersion = 2;
+
+const _columnsSince = <String, Map<String, int>>{
+  'tasks': {'alert_mode': 2, 'speak_title': 2},
+};
+
+/// Whether a device or server at [schema] understands [column] of [table].
+bool knowsColumn(int schema, String table, String column) => (_columnsSince[table]?[column] ?? 1) <= schema;
+
+/// The columns that a device or server at [schema] does not know, as (table, column) pairs.
+List<(String, String)> columnsUnknownTo(int schema) => [
+      for (final t in _columnsSince.entries)
+        for (final c in t.value.entries)
+          if (c.value > schema) (t.key, c.key),
+    ];
 
 const maxRowIdLength = 200;
 const maxValueBytes = 100 * 1024;
@@ -171,7 +190,7 @@ bool _isJsonValue(Object? v) => v == null || v is bool || v is num || v is Strin
 int _approxSize(Object? v) => v is String ? v.length * 3 : 16;
 
 class SyncRequest {
-  const SyncRequest({required this.cursor, required this.changes, this.limit = 500});
+  const SyncRequest({required this.cursor, required this.changes, this.limit = 500, this.schema = syncSchemaVersion});
 
   /// The last server sequence number this device has received.
   final int cursor;
@@ -180,7 +199,10 @@ class SyncRequest {
   /// The most changes to send back.
   final int limit;
 
-  Map<String, Object?> toJson() => {'cursor': cursor, 'limit': limit, 'changes': [for (final c in changes) c.toJson()]};
+  /// The columns the sender knows (see [syncSchemaVersion]).
+  final int schema;
+
+  Map<String, Object?> toJson() => {'cursor': cursor, 'limit': limit, 'schema': schema, 'changes': [for (final c in changes) c.toJson()]};
 
   factory SyncRequest.fromJson(Object? json) {
     if (json is! Map) throw SyncFormatException('Request must be an object');
@@ -188,15 +210,20 @@ class SyncRequest {
     if (cursor is! int || cursor < 0) throw SyncFormatException('Bad cursor');
     final limit = json['limit'] ?? 500;
     if (limit is! int || limit < 1 || limit > 2000) throw SyncFormatException('Bad limit');
+    final schema = json['schema'] ?? 1; // apps from before the number existed
+    if (schema is! int || schema < 1) throw SyncFormatException('Bad schema');
     final raw = json['changes'] ?? const [];
     if (raw is! List) throw SyncFormatException('changes must be a list');
     if (raw.length > maxChangesPerRequest) throw SyncFormatException('Too many changes in one request');
-    return SyncRequest(cursor: cursor, limit: limit, changes: [for (final c in raw) SyncChange.fromJson(c)]);
+    return SyncRequest(cursor: cursor, limit: limit, schema: schema, changes: [for (final c in raw) SyncChange.fromJson(c)]);
   }
 }
 
 class SyncResponse {
-  const SyncResponse({required this.cursor, required this.changes, required this.more, this.shares});
+  const SyncResponse({required this.cursor, required this.changes, required this.more, this.shares, this.schema = syncSchemaVersion});
+
+  /// The columns the server knows (see [syncSchemaVersion]).
+  final int schema;
 
   /// The shared projects this person takes part in, with their members (null from a server that has no sharing).
   final List<Object?>? shares;
@@ -208,7 +235,7 @@ class SyncResponse {
   /// True if there is more waiting; ask again straight away.
   final bool more;
 
-  Map<String, Object?> toJson() => {'cursor': cursor, 'more': more, 'changes': [for (final c in changes) c.toJson()], 'shares': ?shares};
+  Map<String, Object?> toJson() => {'cursor': cursor, 'more': more, 'schema': schema, 'changes': [for (final c in changes) c.toJson()], 'shares': ?shares};
 
   factory SyncResponse.fromJson(Object? json) {
     if (json is! Map) throw SyncFormatException('Response must be an object');
@@ -217,7 +244,8 @@ class SyncResponse {
     final raw = json['changes'];
     if (raw is! List) throw SyncFormatException('changes must be a list');
     final shares = json['shares'];
-    return SyncResponse(cursor: cursor, more: json['more'] == true, changes: [for (final c in raw) SyncChange.fromJson(c)], shares: shares is List ? shares.cast<Object?>() : null);
+    final schema = json['schema'];
+    return SyncResponse(schema: schema is int ? schema : 1, cursor: cursor, more: json['more'] == true, changes: [for (final c in raw) SyncChange.fromJson(c)], shares: shares is List ? shares.cast<Object?>() : null);
   }
 }
 

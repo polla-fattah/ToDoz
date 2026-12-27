@@ -575,7 +575,7 @@ code {
 
 .download-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.1rem;
   margin-top: 2rem;
 }
@@ -588,16 +588,17 @@ code {
   padding: 1.6rem;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 1.25rem;
 }
 
-.download-card .tile-icon { background: var(--brand-soft); margin: 0 0 0.6rem; }
-
+.download-card .tile-icon { background: var(--brand-soft); margin: 0 0 1rem; }
 .download-platform { font-size: 1.15rem; font-weight: 700; color: var(--ink); }
-.download-meta { font-size: 0.9rem; color: var(--muted); text-wrap: balance; }
-.download-card .btn { margin-top: auto; }
+.download-meta { font-size: 0.9rem; color: var(--muted); margin-bottom: 1.4rem; }
+.download-card .btn { margin-top: auto; width: 100%; }
 .download-more { margin-top: 1.25rem; color: var(--muted); font-size: 0.95rem; }
+
+@media (max-width: 760px) {
+  .download-grid { grid-template-columns: 1fr; }
+}
 
 /* Connect */
 

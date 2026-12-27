@@ -20,7 +20,7 @@ Treat the token like a password. Revoke it on the same page whenever you like.
 
 | Tool | What it does | REST call |
 | :--- | :--- | :--- |
-| `add_task` | Adds a task from a Quick Add line such as `Submit revisions tomorrow 4pm p1 #Research %writing`. Optional `project` (name or id). | `POST /api/v1/quick-add` |
+| `add_task` | Adds a task from a Quick Add line such as `Submit revisions tomorrow 4pm p1 #Research %writing`. Optional `project` (name or id), `location` (`{name, lat, lng, radius_m, trigger}` or a Google Maps `url`: remind on arriving or leaving), `alert_mode` (`notification` or `alarm`) and `speak_title`. | `POST /api/v1/quick-add` |
 | `parse_preview` | Shows how a line would be read (title, date, priority, labels, project) without saving. Works with a read-only token. | `POST /api/v1/quick-add/parse` |
 | `list_projects` | Lists projects and their ids. | `GET /api/v1/projects` |
 | `list_tasks` | Lists open tasks; optional `project_id`, `due_date` (`2026-10-23`), `label`. | `GET /api/v1/tasks` |
