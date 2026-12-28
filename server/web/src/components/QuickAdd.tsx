@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Calendar, CornerDownLeft, Flag, Hash, Repeat, Tag, TriangleAlert } from 'lucide-react';
+import { Bell, Calendar, CornerDownLeft, Flag, Hash, Repeat, Tag, TriangleAlert, User } from 'lucide-react';
 import { api } from '../api';
 import { dueText, dueTone, localNow, reminderText } from '../lib/dates';
 import { useData, type AddOptions } from '../state/data';
@@ -105,6 +105,11 @@ export function QuickAdd({ placeholder, autoFocus, keepOpen, onDone, onCancel, d
         )}
         {live?.section && (
           <span className={`pill ${live.section.known ? '' : 'warn'}`}>{live.section.known ? `/ ${live.section.name}` : `No section “${live.section.typed}”`}</span>
+        )}
+        {live?.assignee && (
+          <span className="pill soon">
+            <User size={12} /> {live.assignee.name}
+          </span>
         )}
         {live?.labels.map((l) => (
           <span key={l} className="pill">

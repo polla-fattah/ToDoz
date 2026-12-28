@@ -80,7 +80,7 @@ Map<String, Object?>? _handle(Object? message, McpContext c, RestAuth auth) {
         if (tool.writes && auth.readOnly) {
           throw McpToolFailure('This API token is read-only, so it can look at tasks but not add or change them. Make a token without "read only" in the ToDoz app under Settings > Calendar and integrations > API access.');
         }
-        text = jsonEncode(callMcpTool(UserModel(c.store, auth.userId, source: 'mcp:${auth.tokenId}'), name, args));
+        text = jsonEncode(callMcpTool(UserModel(c.store, auth.userId, source: 'mcp:${auth.tokenId}', enforceRoles: true), name, args));
       } on McpToolFailure catch (e) {
         text = e.message;
         failed = true;

@@ -52,6 +52,19 @@ export interface Task {
   created_at: string;
   updated_at: string;
   order: number;
+  /** In a shared project: who does it, and who gave it to them. */
+  assignee_id: string | null;
+  assigned_by: string | null;
+}
+
+/** How a project or filter is shown; the same options the apps save. Without a group, sections (a project) or none (a filter). */
+export interface ViewOptions {
+  layout: 'list' | 'board' | 'calendar';
+  group?: 'none' | 'section' | 'date' | 'priority' | 'label' | 'project';
+  sort: 'manual' | 'name' | 'date' | 'priority' | 'added';
+  showCompleted: boolean;
+  showSubtasks: boolean;
+  showDetails: boolean;
 }
 
 export interface Project {
@@ -63,6 +76,44 @@ export interface Project {
   is_archived: boolean;
   is_inbox: boolean;
   order: number;
+  view_options: ViewOptions | null;
+}
+
+/** The fields of a project that can be changed. */
+export type ProjectPatch = Partial<Pick<Project, 'name' | 'parent_id' | 'is_favorite' | 'view_options'> & { color: number }>;
+
+export interface Filter {
+  id: string;
+  name: string;
+  query: string;
+  color: number | null;
+  is_favorite: boolean;
+  order: number;
+  view_options: ViewOptions | null;
+}
+
+export type FilterPatch = Partial<Pick<Filter, 'name' | 'query' | 'is_favorite' | 'view_options'> & { color: number }>;
+
+/** What a filter finds: a list for each part between commas, or which part of it cannot be read. */
+export interface FilterResult {
+  lists?: { query: string; task_ids: string[] }[];
+  error?: { message: string; start: number; end: number };
+}
+
+export type Role = 'owner' | 'admin' | 'member' | 'viewer';
+
+export interface Member {
+  id: string;
+  name: string;
+  role: Role;
+}
+
+/** A shared project, as this person sees it. */
+export interface Share {
+  projectId: string;
+  ownerId: string;
+  myRole: Role;
+  members: Member[];
 }
 
 export interface Section {
@@ -85,6 +136,17 @@ export interface Comment {
   task_id: string;
   content: string;
   posted_at: string;
+  author_id: string | null;
+  attachments: Attachment[];
+}
+
+/** A file held by a comment; its bytes are fetched by [hash]. */
+export interface Attachment {
+  id: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  hash: string;
 }
 
 export interface CompletedItem {
@@ -115,6 +177,7 @@ export interface TaskPatch {
   place_reminders?: PlaceReminder[];
   alert_mode?: 'notification' | 'alarm';
   speak_title?: boolean;
+  assignee_id?: string | null;
 }
 
 export interface QuickToken {
@@ -133,6 +196,7 @@ export interface QuickPreview {
   reminders: string[];
   project: { id: string; name: string | null; typed: string | null; known: boolean };
   section: { id: string | null; name: string | null; typed: string; known: boolean } | null;
+  assignee: { id: string; name: string } | null;
   repeat_error: string | null;
   tokens: QuickToken[];
 }

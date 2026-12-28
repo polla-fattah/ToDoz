@@ -28,8 +28,8 @@ interface PrefsApi {
   weekStart: number;
   calendarMode: CalendarMode;
   setCalendarMode: (mode: CalendarMode) => void;
+  /** The layout chosen in this browser before layouts were saved with the project. */
   layoutOf: (projectId: string) => Layout;
-  setLayoutOf: (projectId: string, layout: Layout) => void;
 }
 
 const PrefsContext = createContext<PrefsApi | null>(null);
@@ -45,7 +45,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     const saved = get('notedo.theme');
     return saved === 'light' || saved === 'dark' ? saved : 'system';
   });
-  const [layouts, setLayouts] = useState<Record<string, Layout>>(() => {
+  const [layouts] = useState<Record<string, Layout>>(() => {
     try {
       return JSON.parse(get('notedo.layouts') ?? '{}') as Record<string, Layout>;
     } catch {
@@ -80,15 +80,8 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   const cycleTheme = useCallback(() => setTheme(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system'), [theme, setTheme]);
 
   const layoutOf = useCallback((projectId: string): Layout => layouts[projectId] ?? 'list', [layouts]);
-  const setLayoutOf = useCallback((projectId: string, layout: Layout) => {
-    setLayouts((all) => {
-      const next = { ...all, [projectId]: layout };
-      set('notedo.layouts', JSON.stringify(next));
-      return next;
-    });
-  }, []);
 
-  const value = useMemo<PrefsApi>(() => ({ theme, setTheme, cycleTheme, use24h, weekStart, calendarMode, setCalendarMode, layoutOf, setLayoutOf }), [theme, setTheme, cycleTheme, use24h, weekStart, calendarMode, setCalendarMode, layoutOf, setLayoutOf]);
+  const value = useMemo<PrefsApi>(() => ({ theme, setTheme, cycleTheme, use24h, weekStart, calendarMode, setCalendarMode, layoutOf }), [theme, setTheme, cycleTheme, use24h, weekStart, calendarMode, setCalendarMode, layoutOf]);
   return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;
 }
 

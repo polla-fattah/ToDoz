@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarClock, CalendarDays, CalendarRange, CircleCheckBig, CornerDownLeft, Hash, Inbox, LogOut, Moon, Plus, Search, Tag } from 'lucide-react';
+import { CalendarClock, CalendarDays, CalendarRange, CircleCheckBig, CornerDownLeft, Filter, Hash, Inbox, LogOut, Moon, Plus, Search, Tag } from 'lucide-react';
 import { dueText } from '../lib/dates';
 import { projectColour } from '../lib/tasks';
 import { useAuth } from '../state/auth';
@@ -9,7 +9,7 @@ import { usePrefs } from '../state/prefs';
 
 interface Item {
   id: string;
-  group: 'Actions' | 'Go to' | 'Projects' | 'Labels' | 'Tasks';
+  group: 'Actions' | 'Go to' | 'Projects' | 'Filters' | 'Labels' | 'Tasks';
   label: string;
   where?: string;
   icon: React.ReactNode;
@@ -20,7 +20,7 @@ const rank = (label: string, q: string) => (label.toLowerCase().startsWith(q) ? 
 
 /** Ctrl+K: jump anywhere, find a task, or do something, from the keyboard. */
 export function CommandPalette({ onClose, onAddTask, onOpenTask }: { onClose: () => void; onAddTask: () => void; onOpenTask: (id: string) => void }) {
-  const { projects, labels, tasks, projectById } = useData();
+  const { projects, labels, filters, tasks, projectById } = useData();
   const { cycleTheme, use24h } = usePrefs();
   const { signOut } = useAuth();
   const navigate = useNavigate();
@@ -43,6 +43,7 @@ export function CommandPalette({ onClose, onAddTask, onOpenTask }: { onClose: ()
       { id: 'calendar', group: 'Go to', label: 'Calendar', icon: <CalendarClock size={16} />, run: go('/calendar') },
       { id: 'completed', group: 'Go to', label: 'Completed', icon: <CircleCheckBig size={16} />, run: go('/completed') },
       ...projects.filter((p) => !p.is_inbox).map<Item>((p) => ({ id: `p${p.id}`, group: 'Projects', label: p.name, icon: <Hash size={16} color={projectColour(p)} />, run: go(`/project/${p.id}`) })),
+      ...filters.map<Item>((f) => ({ id: `f${f.id}`, group: 'Filters', label: f.name, icon: <Filter size={16} color={projectColour(f)} />, run: go(`/filter/${f.id}`) })),
       ...labels.map<Item>((l) => ({ id: `l${l.id}`, group: 'Labels', label: l.name, icon: <Tag size={16} />, run: go(`/label/${l.id}`) })),
     ];
     const needle = q.trim().toLowerCase();
@@ -62,7 +63,7 @@ export function CommandPalette({ onClose, onAddTask, onOpenTask }: { onClose: ()
         },
       }));
     return [...all.filter((i) => i.label.toLowerCase().includes(needle)).sort((a, b) => rank(a.label, needle) - rank(b.label, needle)), ...taskItems].slice(0, 40);
-  }, [q, projects, labels, tasks, projectById, use24h, navigate, onClose, onAddTask, onOpenTask, cycleTheme, signOut]);
+  }, [q, projects, labels, filters, tasks, projectById, use24h, navigate, onClose, onAddTask, onOpenTask, cycleTheme, signOut]);
 
   useEffect(() => setActive(0), [q]);
   useEffect(() => {

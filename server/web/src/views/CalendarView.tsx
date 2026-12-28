@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '../api';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
@@ -92,8 +92,9 @@ function ViewMenu<T extends string>({ value, options, labels, keys, onPick }: { 
 }
 
 /** Calendar: Day, 3 Days, Week (wide screens only) and Month, over every open task that has a date. */
-export function CalendarView({ tasksOverride, title }: { tasksOverride?: Task[]; title?: string }) {
-  const { ready, tasks: all } = useData();
+export function CalendarView({ tasksOverride, title, actions, projectId }: { tasksOverride?: Task[]; title?: string; actions?: ReactNode; projectId?: string }) {
+  const { ready, tasks: open, isMine, canEdit } = useData();
+  const all = useMemo(() => open.filter(isMine), [open, isMine]);
   const { calendarMode, setCalendarMode, weekStart } = usePrefs();
   const { openQuickAdd } = useUi();
   const wide = useWide();
@@ -176,9 +177,12 @@ export function CalendarView({ tasksOverride, title }: { tasksOverride?: Task[];
         </h1>
         <span className="spacer" />
         <ViewMenu value={mode} options={modes} labels={LABELS} keys={KEYS} onPick={setCalendarMode} />
-        <button className="cal-add" onClick={() => openQuickAdd({ dueDate: days.includes(today) ? today : days[0], label: 'the calendar' })}>
-          <Plus size={18} /> Add
-        </button>
+        {(!projectId || canEdit(projectId)) && (
+          <button className="cal-add" onClick={() => openQuickAdd({ projectId, dueDate: days.includes(today) ? today : days[0], label: title ?? 'the calendar' })}>
+            <Plus size={18} /> Add
+          </button>
+        )}
+        {actions}
       </div>
       {!ready ? (
         <div className="page">

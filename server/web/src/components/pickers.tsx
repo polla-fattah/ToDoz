@@ -1,10 +1,10 @@
 import { Fragment, useMemo, useState } from 'react';
-import { Ban, CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, Flag, Hash, Inbox, Plus, Sofa, Sun } from 'lucide-react';
+import { Ban, CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, Flag, Hash, Inbox, Plus, Sofa, Sun, User } from 'lucide-react';
 import { addDays, isoDate, monthGrid, nextMonday, parseIso, todayIso } from '../lib/dates';
-import { projectColour, weekdayShort } from '../lib/tasks';
+import { projectColour, projectTree, weekdayShort } from '../lib/tasks';
 import { Popover } from '../ui/Popover';
 import { useData } from '../state/data';
-import type { Due, Priority, Project } from '../types';
+import type { Due, Member, Priority, Project } from '../types';
 
 export const PRIORITY_NAMES: Record<Priority, string> = { 1: 'Priority 1', 2: 'Priority 2', 3: 'Priority 3', 4: 'Priority 4' };
 export const priorityColour = (p: Priority) => `var(--p${p})`;
@@ -166,9 +166,10 @@ export function ProjectDot({ project }: { project: Project | undefined }) {
 
 /** Moves a task to a project, or to a section of the project it is in. */
 export function ProjectMenu({ anchor, value, section, onPick, onClose }: { anchor: HTMLElement | null; value: string; section: string | null; onPick: (projectId: string, sectionId: string | null) => void; onClose: () => void }) {
-  const { projects, sections } = useData();
+  const { projects, sections, inbox, canEdit } = useData();
   const [q, setQ] = useState('');
-  const list = projects.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const typed = q.trim().toLowerCase();
+  const list = [...(inbox ? [{ project: inbox, depth: 0 }] : []), ...projectTree(projects)].filter(({ project: p }) => canEdit(p.id) && p.name.toLowerCase().includes(typed));
   const pick = (projectId: string, sectionId: string | null) => {
     onPick(projectId, sectionId);
     onClose();
@@ -177,9 +178,9 @@ export function ProjectMenu({ anchor, value, section, onPick, onClose }: { ancho
     <Popover anchor={anchor} onClose={onClose}>
       <input className="menu-input" autoFocus placeholder="Move to project…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="menu-list">
-        {list.map((p) => (
+        {list.map(({ project: p, depth }) => (
           <Fragment key={p.id}>
-            <button className="menu-item" onClick={() => pick(p.id, null)}>
+            <button className="menu-item" style={typed ? undefined : { paddingLeft: 10 + depth * 16 }} onClick={() => pick(p.id, null)}>
               {p.is_inbox ? <Inbox size={15} color="var(--accent-text)" /> : <Hash size={15} color={projectColour(p)} />} {p.name}
               {p.id === value && !section && <Check size={15} className="right" />}
             </button>
@@ -195,6 +196,32 @@ export function ProjectMenu({ anchor, value, section, onPick, onClose }: { ancho
           </Fragment>
         ))}
         {!list.length && <div className="palette-empty">No project like that.</div>}
+      </div>
+    </Popover>
+  );
+}
+
+/* ---------------------------------------------------------------- people */
+
+/** Who does the task: a member of its shared project, or nobody. */
+export function AssigneeMenu({ anchor, members, value, onPick, onClose }: { anchor: HTMLElement | null; members: Member[]; value: string | null; onPick: (id: string | null) => void; onClose: () => void }) {
+  const { me } = useData();
+  return (
+    <Popover anchor={anchor} onClose={onClose} label="Assign to">
+      <div className="menu-list">
+        {[{ id: null, name: 'Nobody' }, ...members].map((m) => (
+          <button
+            key={m.id ?? ''}
+            className="menu-item"
+            onClick={() => {
+              if (m.id !== value) onPick(m.id);
+              onClose();
+            }}
+          >
+            <User size={15} color={m.id ? 'var(--accent-text)' : 'var(--text-3)'} /> {m.id && m.id === me ? `${m.name} (you)` : m.name}
+            {m.id === value && <Check size={15} className="right" />}
+          </button>
+        ))}
       </div>
     </Popover>
   );

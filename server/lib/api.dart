@@ -238,7 +238,49 @@ Handler buildApi(
     });
   }));
 
+  // The API token comes from the Authorization header, or (for MCP apps that cannot send one) from the address.
+  RestAuth apiAuth(Request r, [String? urlToken]) {
+    final header = r.headers['authorization'] ?? '';
+    final match = RegExp(r'^Bearer (tf_[A-Za-z0-9_-]{20,100})$').firstMatch(header);
+    final given = match?.group(1) ?? (urlToken != null && RegExp(r'^tf_[A-Za-z0-9_-]{20,100}$').hasMatch(urlToken) ? urlToken : null);
+    final t = given == null ? null : store.authenticateApiToken(given);
+    if (t == null) {
+      // Wrong guesses at a secret address count against the caller's address like wrong pairing codes do.
+      if (urlToken != null && !limits.allow('mcpbad:${clientIp(r)}', limit: 20, window: const Duration(minutes: 1))) {
+        throw RestRefusal(429, 'slow_down', 'Too many requests', headers: {'retry-after': '60'});
+      }
+      throw RestRefusal(401, 'unauthorized', 'Send an API token: Authorization: Bearer tf_...');
+    }
+    if (!limits.allow('api:${t.tokenId}', limit: config.apiPerMinute, window: const Duration(minutes: 1))) {
+      throw RestRefusal(429, 'slow_down', 'Too many requests', headers: {'retry-after': '30'});
+    }
+    final who = r.context['who'];
+    if (who is Map) who['device'] = DeviceInfo(id: t.tokenId.padRight(8, '0'), userId: t.userId, name: 'api', createdAt: 0);
+    return RestAuth(t.userId, t.tokenId, t.readOnly);
+  }
+
+  /// For routes that a signed-in app and the web page (or a script) both use: the caller's user id, and an id of their
+  /// device or token to count requests by.
+  ({String userId, String callerId, bool browser}) eitherAuth(Request r) {
+    if (!(r.headers['authorization'] ?? '').startsWith('Bearer tf_')) {
+      final device = authenticate(r);
+      return (userId: device.userId, callerId: device.id, browser: false);
+    }
+    try {
+      final t = apiAuth(r);
+      if (t.readOnly && r.method != 'GET' && r.method != 'HEAD') throw RestRefusal(403, 'read_only', 'This token can only read');
+      return (userId: t.userId, callerId: t.tokenId, browser: store.isBrowserToken(t.tokenId));
+    } on RestRefusal catch (e) {
+      throw _HttpError(e.status, e.code, e.message, headers: e.headers);
+    }
+  }
+
   // --- attachment files ---------------------------------------------------------------
+
+  Handler forFiles(Future<Response> Function(Request, String userId, String callerId) handler) => (Request r) async {
+        final caller = eitherAuth(r);
+        return handler(r, caller.userId, caller.callerId);
+      };
 
   BlobStore needBlobs() => blobs ?? (throw _HttpError(501, 'no_storage', 'This server is not set up to store files'));
 
@@ -248,16 +290,16 @@ Handler buildApi(
     return hash;
   }
 
-  router.put('/v1/blobs/<hash>', authed((r, device) async {
+  router.put('/v1/blobs/<hash>', forFiles((r, userId, callerId) async {
     final store = needBlobs();
     final hash = blobHash(r);
     final declared = r.contentLength;
     if (declared != null && declared > store.maxBytes) throw _HttpError(413, 'too_large', 'Files are limited to ${store.maxBytes ~/ (1024 * 1024)} MB');
-    if (!limits.allow('blob:${device.id}', limit: config.blobsPerMinute, window: const Duration(minutes: 1))) {
+    if (!limits.allow('blob:$callerId', limit: config.blobsPerMinute, window: const Duration(minutes: 1))) {
       throw _HttpError(429, 'slow_down', 'Too many requests', headers: {'retry-after': '30'});
     }
     try {
-      final size = await store.put(device.userId, hash, r.read());
+      final size = await store.put(userId, hash, r.read());
       return _json(201, {'size': size});
     } on BlobTooLarge catch (e) {
       throw _HttpError(413, 'too_large', 'Files are limited to ${e.limit ~/ (1024 * 1024)} MB');
@@ -268,14 +310,21 @@ Handler buildApi(
     }
   }));
 
-  router.get('/v1/blobs/<hash>', authed((r, device) async {
-    final file = needBlobs().open(device.userId, blobHash(r));
+  router.get('/v1/blobs/<hash>', forFiles((r, userId, _) async {
+    final hash = blobHash(r);
+    var file = needBlobs().open(userId, hash);
+    // A file in a shared project lies with the member who attached it.
+    if (file == null) {
+      for (final member in store.shares.fileHolders(userId, hash)) {
+        file ??= needBlobs().open(member, hash);
+      }
+    }
     if (file == null) throw _HttpError(404, 'not_found', 'No such file');
     return Response.ok(file.openRead(), headers: {'content-type': 'application/octet-stream', 'content-length': '${file.lengthSync()}'});
   }));
 
-  router.add('HEAD', '/v1/blobs/<hash>', authed((r, device) async {
-    final size = needBlobs().size(device.userId, blobHash(r));
+  router.add('HEAD', '/v1/blobs/<hash>', forFiles((r, userId, _) async {
+    final size = needBlobs().size(userId, blobHash(r));
     if (size == null) return Response(404);
     return Response.ok(null, headers: {'content-length': '$size'});
   }));
@@ -290,22 +339,32 @@ Handler buildApi(
     }
   }
 
-  router.get('/v1/shares', authed((r, device) async => _json(200, {'shares': [for (final s in store.shares.infoFor(device.userId)) s.toJson()]})));
+  // The apps call these with their device's token, the web page with its own. A token made for scripts and assistants
+  // can see who shares what, but not invite or remove people.
+  Handler forSharing(Future<Response> Function(Request, String userId) handler) => (Request r) async {
+        final caller = eitherAuth(r);
+        if (r.method != 'GET' && !caller.browser && (r.headers['authorization'] ?? '').startsWith('Bearer tf_')) {
+          throw _HttpError(403, 'forbidden', 'Sharing is managed in the apps or on the web page');
+        }
+        return handler(r, caller.userId);
+      };
 
-  router.post('/v1/projects/<id>/invites', authed((r, device) async {
+  router.get('/v1/shares', forSharing((r, userId) async => _json(200, {'me': userId, 'shares': [for (final s in store.shares.infoFor(userId)) s.toJson()]})));
+
+  router.post('/v1/projects/<id>/invites', forSharing((r, userId) async {
     final body = await readJson(r);
     final role = body is Map ? ShareRole.parse(body['role'] as String?) : null;
     if (role == null || role == ShareRole.owner) throw _HttpError(400, 'bad_request', 'Send {"role": "admin" | "member" | "viewer"}');
-    final code = shareCall(() => store.transaction(() => store.shares.createInvite(device.userId, r.params['id'] ?? '', role)));
+    final code = shareCall(() => store.transaction(() => store.shares.createInvite(userId, r.params['id'] ?? '', role)));
     return _json(201, {'code': formatPairingCode(code), 'expiresInHours': Shares.inviteTtl.inHours, 'role': role.name});
   }));
 
-  router.post('/v1/invites/redeem', authed((r, device) async {
-    final key = 'redeem:${device.userId}';
+  router.post('/v1/invites/redeem', forSharing((r, userId) async {
+    final key = 'redeem:$userId';
     if (locks.isLocked(key)) throw _HttpError(429, 'locked', 'Too many wrong codes. Wait 15 minutes and try again.', headers: {'retry-after': '900'});
     final body = await readJson(r);
     if (body is! Map || body['code'] is! String) throw _HttpError(400, 'bad_request', 'Send {"code": "XXXX-XXXX"}');
-    final joined = shareCall(() => store.transaction(() => store.shares.redeemInvite(device.userId, body['code'] as String)));
+    final joined = shareCall(() => store.transaction(() => store.shares.redeemInvite(userId, body['code'] as String)));
     if (joined == null) {
       locks.recordFailure(key);
       throw _HttpError(401, 'bad_code', 'That code is wrong, already used, or has expired');
@@ -314,22 +373,22 @@ Handler buildApi(
     return _json(200, {'projectId': joined.projectId, 'role': joined.role.name});
   }));
 
-  router.post('/v1/projects/<id>/members/<user>', authed((r, device) async {
+  router.post('/v1/projects/<id>/members/<user>', forSharing((r, userId) async {
     final body = await readJson(r);
     final role = body is Map ? ShareRole.parse(body['role'] as String?) : null;
     if (role == null || role == ShareRole.owner) throw _HttpError(400, 'bad_request', 'Send {"role": "admin" | "member" | "viewer"}');
-    shareCall(() => store.transaction(() => store.shares.setRole(device.userId, r.params['id'] ?? '', r.params['user'] == 'me' ? device.userId : (r.params['user'] ?? ''), role)));
+    shareCall(() => store.transaction(() => store.shares.setRole(userId, r.params['id'] ?? '', r.params['user'] == 'me' ? userId : (r.params['user'] ?? ''), role)));
     return Response(204);
   }));
 
-  router.delete('/v1/projects/<id>/members/<user>', authed((r, device) async {
-    final target = r.params['user'] == 'me' ? device.userId : (r.params['user'] ?? '');
-    shareCall(() => store.transaction(() => store.shares.removeMember(device.userId, r.params['id'] ?? '', target)));
+  router.delete('/v1/projects/<id>/members/<user>', forSharing((r, userId) async {
+    final target = r.params['user'] == 'me' ? userId : (r.params['user'] ?? '');
+    shareCall(() => store.transaction(() => store.shares.removeMember(userId, r.params['id'] ?? '', target)));
     return Response(204);
   }));
 
-  router.delete('/v1/projects/<id>/share', authed((r, device) async {
-    shareCall(() => store.transaction(() => store.shares.stopSharing(device.userId, r.params['id'] ?? '')));
+  router.delete('/v1/projects/<id>/share', forSharing((r, userId) async {
+    shareCall(() => store.transaction(() => store.shares.stopSharing(userId, r.params['id'] ?? '')));
     return Response(204);
   }));
 
@@ -575,27 +634,6 @@ Handler buildApi(
 
   // --- the REST API for scripts (FR-I4) ----------------------------------------------------------------
 
-  // The API token comes from the Authorization header, or (for MCP apps that cannot send one) from the address.
-  RestAuth apiAuth(Request r, [String? urlToken]) {
-    final header = r.headers['authorization'] ?? '';
-    final match = RegExp(r'^Bearer (tf_[A-Za-z0-9_-]{20,100})$').firstMatch(header);
-    final given = match?.group(1) ?? (urlToken != null && RegExp(r'^tf_[A-Za-z0-9_-]{20,100}$').hasMatch(urlToken) ? urlToken : null);
-    final t = given == null ? null : store.authenticateApiToken(given);
-    if (t == null) {
-      // Wrong guesses at a secret address count against the caller's address like wrong pairing codes do.
-      if (urlToken != null && !limits.allow('mcpbad:${clientIp(r)}', limit: 20, window: const Duration(minutes: 1))) {
-        throw RestRefusal(429, 'slow_down', 'Too many requests', headers: {'retry-after': '60'});
-      }
-      throw RestRefusal(401, 'unauthorized', 'Send an API token: Authorization: Bearer tf_...');
-    }
-    if (!limits.allow('api:${t.tokenId}', limit: config.apiPerMinute, window: const Duration(minutes: 1))) {
-      throw RestRefusal(429, 'slow_down', 'Too many requests', headers: {'retry-after': '30'});
-    }
-    final who = r.context['who'];
-    if (who is Map) who['device'] = DeviceInfo(id: t.tokenId.padRight(8, '0'), userId: t.userId, name: 'api', createdAt: 0);
-    return RestAuth(t.userId, t.tokenId, t.readOnly);
-  }
-
   registerRest(
     router,
     RestContext(
@@ -604,6 +642,7 @@ Handler buildApi(
       json: _json,
       error: (status, code, message) => _error(_HttpError(status, code, message)),
       authenticate: (Request r) => apiAuth(r),
+      fileSize: (userId, hash) => blobs?.size(userId, hash),
     ),
   );
 

@@ -1,9 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from '../api';
 import { dueText, localNow } from '../lib/dates';
-import { applyColumns, planCommit, type Columns } from '../lib/order';
 import { applyPatch } from '../lib/tasks';
-import type { Label, Project, Section, Task, TaskPatch } from '../types';
+import type { Filter, FilterPatch, Label, Priority, Project, ProjectPatch, Section, Share, Task, TaskPatch } from '../types';
 import { usePrefs } from './prefs';
 import { useToast } from './toast';
 
@@ -13,7 +12,11 @@ interface Snapshot {
   projects: Project[];
   sections: Section[];
   labels: Label[];
+  filters: Filter[];
   tasks: Task[];
+  /** This person's id, and the projects they share with others. */
+  me: string;
+  shares: Share[];
   /** Tasks that were just ticked: shown struck through for a moment before they leave the list. */
   completing: ReadonlySet<string>;
 }
@@ -25,6 +28,9 @@ export interface AddOptions {
   dueDate?: string;
   /** With [dueDate]: the time of day (HH:MM), when adding from a spot on the calendar. */
   dueTime?: string;
+  /** When the line names no priority, or besides the labels it names (adding under a group). */
+  priority?: Priority;
+  withLabel?: string;
 }
 
 export interface DataApi extends Snapshot {
@@ -38,16 +44,30 @@ export interface DataApi extends Snapshot {
   completeTask: (task: Task) => void;
   reopenTask: (taskId: string) => Promise<void>;
   deleteTask: (task: Task) => Promise<void>;
-  commitDrop: (before: Columns, after: Columns, activeId: string) => Promise<void>;
+  /** Drops a task: it takes on [patch], and [order] puts the tasks of its new group in order. */
+  dropTask: (taskId: string, patch: TaskPatch | null, order: string[] | null) => Promise<void>;
   moveToProject: (taskId: string, projectId: string) => Promise<void>;
 
-  createProject: (name: string) => Promise<Project | null>;
+  createProject: (body: ProjectPatch & { name: string }) => Promise<Project | null>;
+  /** True when it was saved. */
+  updateProject: (id: string, patch: ProjectPatch) => Promise<boolean>;
+  deleteProject: (project: Project, deleteTasks: boolean) => Promise<void>;
+  saveFilter: (id: string | null, patch: FilterPatch) => Promise<Filter | null>;
+  deleteFilter: (filter: Filter) => Promise<void>;
   createSection: (projectId: string, name: string) => Promise<void>;
   renameSection: (id: string, name: string) => Promise<void>;
   deleteSection: (section: Section) => Promise<void>;
 
   projectById: (id: string | null | undefined) => Project | undefined;
   inbox: Project | undefined;
+  shareOf: (projectId: string) => Share | undefined;
+  /** Whether this person may change tasks in a project, and the project itself. Always, unless someone else shares it. */
+  canEdit: (projectId: string) => boolean;
+  canManage: (projectId: string) => boolean;
+  /** "You", or a member's name. */
+  personName: (userId: string | null) => string;
+  /** False for a task that is someone else's to do: Today, Upcoming and the calendar leave those out. */
+  isMine: (task: Task) => boolean;
 }
 
 const DataContext = createContext<DataApi | null>(null);
@@ -58,7 +78,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'Something wen
 export function DataProvider({ children }: { children: ReactNode }) {
   const { toast, error } = useToast();
   const { use24h } = usePrefs();
-  const [snap, setSnap] = useState<Snapshot>({ ready: false, error: null, projects: [], sections: [], labels: [], tasks: [], completing: new Set() });
+  const [snap, setSnap] = useState<Snapshot>({ ready: false, error: null, projects: [], sections: [], labels: [], filters: [], tasks: [], me: '', shares: [], completing: new Set() });
   const snapRef = useRef(snap);
   snapRef.current = snap;
   const inFlight = useRef(0); // writes under way: a refresh now could bring back old values
@@ -67,7 +87,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (inFlight.current > 0 || paused.current > 0) return;
     try {
-      const [projects, sections, labels, tasks] = await Promise.all([api.projects(), api.sections(), api.labels(), api.tasks()]);
+      const [projects, sections, labels, filters, tasks, sharing] = await Promise.all([api.projects(), api.sections(), api.labels(), api.filters(), api.tasks(), api.shares()]);
       if (inFlight.current > 0 || paused.current > 0) return; // a write started while we were asking
       setSnap((s) => ({
         ...s,
@@ -76,7 +96,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
         projects: projects.filter((p) => !p.is_archived).sort(byOrder),
         sections: sections.filter((x) => !x.is_archived).sort(byOrder),
         labels: [...labels].sort((a, b) => a.name.localeCompare(b.name)),
+        filters: [...filters].sort(byOrder),
         tasks,
+        me: sharing.me,
+        shares: sharing.shares,
       }));
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return;
@@ -137,6 +160,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
           if (options.sectionId && t.project_id === options.projectId && !t.section_id) t = await api.updateTask(t.id, { section_id: options.sectionId });
           if (options.dueDate && !t.due) t = await api.updateTask(t.id, { due_date: options.dueDate, ...(options.dueTime ? { due_time: options.dueTime } : {}) });
           else if (options.dueDate && options.dueTime && t.due && !t.due.time && t.due.date === options.dueDate) t = await api.updateTask(t.id, { due_time: options.dueTime });
+          if (options.priority && t.priority === 4 && options.priority !== 4) t = await api.updateTask(t.id, { priority: options.priority });
+          if (options.withLabel && !t.labels.some((l) => l.toLowerCase() === options.withLabel!.toLowerCase())) t = await api.updateTask(t.id, { labels: [...t.labels, options.withLabel] });
           return t;
         });
         setTasks((all) => [...all.filter((t) => t.id !== made.id), made]);
@@ -228,15 +253,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [write, setTasks, toast, recover],
   );
 
-  const commitDrop = useCallback<DataApi['commitDrop']>(
-    async (before, after, activeId) => {
-      const plan = planCommit(before, after, activeId);
-      if (!plan.move && !plan.order) return;
-      setTasks((all) => applyColumns(all, after));
+  const dropTask = useCallback<DataApi['dropTask']>(
+    async (taskId, patch, order) => {
+      if (!patch && !order) return;
+      const at = new Map(order?.map((id, i) => [id, i]));
+      setTasks((all) => all.map((t) => (t.id === taskId && patch ? applyPatch(t, patch) : t)).map((t) => (at.has(t.id) ? { ...t, order: at.get(t.id)! } : t)));
       try {
         await write(async () => {
-          if (plan.move) await api.updateTask(plan.move.taskId, { section_id: plan.move.sectionId });
-          if (plan.order) await api.reorderTasks(plan.order);
+          if (patch) await api.updateTask(taskId, patch);
+          if (order) await api.reorderTasks(order);
         });
       } catch (e) {
         await recover(e);
@@ -268,9 +293,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   );
 
   const createProject = useCallback<DataApi['createProject']>(
-    async (name) => {
+    async (body) => {
       try {
-        const p = await write(() => api.createProject(name));
+        const p = await write(() => api.createProject(body));
         await refresh();
         return p;
       } catch (e) {
@@ -279,6 +304,62 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
     },
     [write, refresh, error],
+  );
+
+  const updateProject = useCallback<DataApi['updateProject']>(
+    async (id, patch) => {
+      setSnap((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+      try {
+        const fresh = await write(() => api.updateProject(id, patch));
+        setSnap((s) => ({ ...s, projects: s.projects.map((p) => (p.id === id ? fresh : p)).sort(byOrder) }));
+        return true;
+      } catch (e) {
+        await recover(e);
+        return false;
+      }
+    },
+    [write, recover],
+  );
+
+  const deleteProject = useCallback<DataApi['deleteProject']>(
+    async (project, deleteTasks) => {
+      try {
+        await write(() => api.deleteProject(project.id, deleteTasks));
+        toast(`Deleted “${project.name}”`);
+      } catch (e) {
+        error(message(e));
+      }
+      await refresh();
+    },
+    [write, toast, error, refresh],
+  );
+
+  const saveFilter = useCallback<DataApi['saveFilter']>(
+    async (id, patch) => {
+      if (id) setSnap((s) => ({ ...s, filters: s.filters.map((f) => (f.id === id ? { ...f, ...patch } : f)) }));
+      try {
+        const saved = await write(() => (id ? api.updateFilter(id, patch) : api.createFilter(patch as FilterPatch & { name: string; query: string })));
+        setSnap((s) => ({ ...s, filters: [...s.filters.filter((f) => f.id !== saved.id), saved].sort(byOrder) }));
+        return saved;
+      } catch (e) {
+        await recover(e);
+        return null;
+      }
+    },
+    [write, recover],
+  );
+
+  const deleteFilter = useCallback<DataApi['deleteFilter']>(
+    async (filter) => {
+      setSnap((s) => ({ ...s, filters: s.filters.filter((f) => f.id !== filter.id) }));
+      try {
+        await write(() => api.deleteFilter(filter.id));
+        toast(`Deleted the filter “${filter.name}”`);
+      } catch (e) {
+        await recover(e);
+      }
+    },
+    [write, toast, recover],
   );
 
   const createSection = useCallback<DataApi['createSection']>(
@@ -318,8 +399,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [write, toast, error, refresh],
   );
 
-  const value = useMemo<DataApi>(
-    () => ({
+  const value = useMemo<DataApi>(() => {
+    const roleIn = (projectId: string) => snap.shares.find((s) => s.projectId === projectId)?.myRole ?? 'owner';
+    return {
       ...snap,
       refresh,
       pauseRefresh,
@@ -329,17 +411,25 @@ export function DataProvider({ children }: { children: ReactNode }) {
       completeTask,
       reopenTask,
       deleteTask,
-      commitDrop,
+      dropTask,
       moveToProject,
       createProject,
+      updateProject,
+      deleteProject,
+      saveFilter,
+      deleteFilter,
       createSection,
       renameSection,
       deleteSection,
       projectById: (id) => snap.projects.find((p) => p.id === id),
       inbox: snap.projects.find((p) => p.is_inbox),
-    }),
-    [snap, refresh, pauseRefresh, addQuick, addSubtask, updateTask, completeTask, reopenTask, deleteTask, commitDrop, moveToProject, createProject, createSection, renameSection, deleteSection],
-  );
+      shareOf: (projectId) => snap.shares.find((s) => s.projectId === projectId),
+      canEdit: (projectId) => roleIn(projectId) !== 'viewer',
+      canManage: (projectId) => ['owner', 'admin'].includes(roleIn(projectId)),
+      personName: (userId) => (!userId ? '' : userId === snap.me ? 'You' : (snap.shares.flatMap((s) => s.members).find((m) => m.id === userId)?.name ?? 'Someone')),
+      isMine: (task) => !task.assignee_id || !snap.me || task.assignee_id === snap.me,
+    };
+  }, [snap, refresh, pauseRefresh, addQuick, addSubtask, updateTask, completeTask, reopenTask, deleteTask, dropTask, moveToProject, createProject, updateProject, deleteProject, saveFilter, deleteFilter, createSection, renameSection, deleteSection]);
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }
 
