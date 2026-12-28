@@ -22,6 +22,7 @@ export function applyPatch(task: Task, patch: TaskPatch): Task {
   if (patch.place_reminders !== undefined) next.place_reminders = patch.place_reminders;
   if (patch.alert_mode !== undefined) next.alert_mode = patch.alert_mode;
   if (patch.speak_title !== undefined) next.speak_title = patch.speak_title;
+  if ('assignee_id' in patch) next.assignee_id = patch.assignee_id ?? null;
   if ('due_date' in patch || 'due_time' in patch || 'recurrence' in patch) {
     const date = 'due_date' in patch ? (patch.due_date ?? null) : (task.due?.date ?? null);
     const due: Due | null = date
@@ -63,6 +64,33 @@ export function buildTree(tasks: Task[]): TaskNode[] {
 /** How many sub-tasks a task has, and how many of those are open (the list only holds open ones). */
 export const subtaskCount = (tasks: Task[], id: string) => tasks.filter((t) => t.parent_id === id).length;
 
+/** Projects as a tree, the Inbox left out: each with its depth, its sub-projects right after it. */
+export function projectTree(projects: Project[]): { project: Project; depth: number }[] {
+  const known = new Set(projects.map((p) => p.id));
+  const out: { project: Project; depth: number }[] = [];
+  // A project whose parent is gone or archived stands at the top, so it is never out of reach.
+  const walk = (parent: string | null, depth: number) => {
+    for (const p of projects) {
+      if (p.is_inbox || (p.parent_id && known.has(p.parent_id) ? p.parent_id : null) !== parent) continue;
+      out.push({ project: p, depth });
+      if (depth < 5) walk(p.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+/** The levels a project may go into: at most three deep, and never inside itself. */
+export function possibleParents(projects: Project[], id: string | null): { project: Project; depth: number }[] {
+  const tree = projectTree(projects);
+  const at = tree.findIndex((t) => t.project.id === id);
+  let end = at + 1;
+  if (at >= 0) while (end < tree.length && tree[end].depth > tree[at].depth) end++;
+  const own = at < 0 ? [] : tree.slice(at, end);
+  const height = own.length ? Math.max(...own.map((t) => t.depth)) - tree[at].depth + 1 : 1;
+  return tree.filter((t) => !own.includes(t) && t.depth + 1 + height <= 3);
+}
+
 /** Groups of tasks by due day, in date order. */
 export function groupByDay(tasks: Task[]): { date: string; tasks: Task[] }[] {
   const days = new Map<string, Task[]>();
@@ -75,7 +103,13 @@ export function groupByDay(tasks: Task[]): { date: string; tasks: Task[] }[] {
   return [...days].map(([date, list]) => ({ date, tasks: list }));
 }
 
-export const projectColour = (project: Pick<Project, 'color'> | undefined): string => {
+/** The colours the apps offer for projects and filters. */
+export const PALETTE = [
+  0xffb8255f, 0xffdc4c3e, 0xffc77100, 0xffb29104, 0xff949c31, 0xff65a33a, 0xff369307, 0xff42a393, 0xff148fad, 0xff319dc0, 0xff6988a4, 0xff4180ff, 0xff692ec2,
+  0xffca3fee, 0xffa4698c, 0xff6a6a6a,
+];
+
+export const projectColour = (project: { color: number | string | null } | undefined): string => {
   const c = project?.color;
   if (typeof c === 'number') return `#${(c & 0xffffff).toString(16).padStart(6, '0')}`;
   if (typeof c === 'string' && c.startsWith('#')) return c;

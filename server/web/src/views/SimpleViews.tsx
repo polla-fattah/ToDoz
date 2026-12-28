@@ -33,9 +33,9 @@ function Rows({ tasks, showProject = true }: { tasks: Task[]; showProject?: bool
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export function TodayView() {
-  const { ready, tasks } = useData();
+  const { ready, tasks, isMine } = useData();
   const today = todayIso();
-  const due = useMemo(() => tasks.filter((t) => isDueByToday(t, today)).sort(byWhen), [tasks, today]);
+  const due = useMemo(() => tasks.filter((t) => isDueByToday(t, today) && isMine(t)).sort(byWhen), [tasks, today, isMine]);
   const late = due.filter((t) => t.due!.date < today);
   const now = due.filter((t) => t.due!.date === today);
   const sub = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -77,18 +77,18 @@ export function TodayView() {
 }
 
 export function UpcomingView() {
-  const { ready, tasks } = useData();
+  const { ready, tasks, isMine } = useData();
   const today = todayIso();
   const groups = useMemo(() => {
     const byDay = new Map<string, Task[]>();
     for (const t of [...tasks].sort(byWhen)) {
-      if (!t.due || t.due.date <= today) continue;
+      if (!t.due || t.due.date <= today || !isMine(t)) continue;
       byDay.set(t.due.date, [...(byDay.get(t.due.date) ?? []), t]);
     }
     // The coming week always shows, even for empty days, so there is somewhere to add a task.
     for (const d of nextDays(today, 8).slice(1)) if (!byDay.has(d)) byDay.set(d, []);
     return [...byDay].sort(([a], [b]) => a.localeCompare(b));
-  }, [tasks, today]);
+  }, [tasks, today, isMine]);
   const count = groups.reduce((n, [, l]) => n + l.length, 0);
 
   return (

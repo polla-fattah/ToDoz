@@ -1,5 +1,5 @@
 import type { Person, ServerStats } from './lib/people';
-import type { Comment, CompletedItem, Label, Place, Project, QuickPreview, Section, Task, TaskPatch } from './types';
+import type { Attachment, Comment, CompletedItem, Filter, FilterPatch, FilterResult, Label, Place, Project, ProjectPatch, QuickPreview, Role, Section, Share, Task, TaskPatch } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -33,7 +33,8 @@ export function onUnauthorized(handler: (() => void) | null) {
   unauthorizedHandler = handler;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Sends a request and gives back a good answer; anything else is thrown in the server's own words. A Blob goes as it is. */
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -41,31 +42,37 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...extraHeaders(path),
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(body === undefined || body instanceof Blob ? {} : { 'Content-Type': 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('Cannot reach the server. ToDoz for the web needs a connection.', 0);
   }
-  // A wrong password is a 401 too, and keeps the server's own words.
-  const admin = path.startsWith('/admin/api/');
-  if (res.status === 401 && (token || (admin && path !== '/admin/api/login'))) {
-    unauthorizedHandler?.();
-    throw new ApiError(admin ? 'Your sign-in ended. Sign in again.' : 'Your sign-in ended. Sign in again with a new code.', 401);
-  }
-  if (res.status === 204) return undefined as T;
-  let json: unknown = null;
+  if (res.ok) return res;
+  let json: { error?: unknown; message?: unknown } | null = null;
   try {
-    json = await res.json();
+    json = (await res.json()) as { error?: unknown; message?: unknown } | null;
   } catch {
     /* no body */
   }
-  if (!res.ok) {
-    const message = json && typeof json === 'object' && 'message' in json ? String((json as { message: unknown }).message) : `The server answered ${res.status}`;
-    throw new ApiError(message, res.status);
+  // A wrong password or invitation code is a 401 too, and keeps the server's own words; the sign-in is still good.
+  const admin = path.startsWith('/admin/api/');
+  if (res.status === 401 && json?.error !== 'bad_code' && (token || (admin && path !== '/admin/api/login'))) {
+    unauthorizedHandler?.();
+    throw new ApiError(admin ? 'Your sign-in ended. Sign in again.' : 'Your sign-in ended. Sign in again with a new code.', 401);
   }
-  return json as T;
+  throw new ApiError(json?.message ? String(json.message) : `The server answered ${res.status}`, res.status);
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await send(method, path, body);
+  if (res.status === 204) return undefined as T;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    return null as T;
+  }
 }
 
 const enc = encodeURIComponent;
@@ -138,13 +145,38 @@ export const api = {
   deleteTask: (id: string) => request<void>('DELETE', `/api/v1/tasks/${enc(id)}`),
   reorderTasks: (ids: string[]) => request<void>('POST', '/api/v1/tasks/reorder', { ids }),
 
-  createComment: (taskId: string, content: string) => request<Comment>('POST', '/api/v1/comments', { task_id: taskId, content }),
+  completedIn: (projectId: string) =>
+    request<{ tasks: Task[] }>('GET', `/api/v1/tasks?include_completed=true&project_id=${enc(projectId)}`).then((r) => r.tasks.filter((t) => t.is_completed)),
+
+  /** Writes a comment; [file] is one uploaded before with [uploadFile]. */
+  createComment: (taskId: string, content: string, file?: Pick<Attachment, 'file_name' | 'mime_type' | 'hash'>) =>
+    request<Comment>('POST', '/api/v1/comments', { task_id: taskId, content, ...(file ? { attachment: file } : {}) }),
+  /** Files are kept under the SHA-256 of their bytes, the same store the apps use. */
+  uploadFile: (hash: string, file: Blob) => request<{ size: number }>('PUT', `/v1/blobs/${hash}`, file),
+  file: (hash: string) => send('GET', `/v1/blobs/${hash}`).then((r) => r.arrayBuffer()),
   deleteComment: (id: string) => request<void>('DELETE', `/api/v1/comments/${enc(id)}`),
 
   places: () => request<{ places: Place[] }>('GET', '/api/v1/places').then((r) => r.places),
   createPlace: (name: string, url: string) => request<Place>('POST', '/api/v1/places', { name, url }),
 
-  createProject: (name: string) => request<Project>('POST', '/api/v1/projects', { name }),
+  createProject: (body: ProjectPatch & { name: string }) => request<Project>('POST', '/api/v1/projects', body),
+  updateProject: (id: string, patch: ProjectPatch) => request<Project>('POST', `/api/v1/projects/${enc(id)}`, patch),
+  deleteProject: (id: string, deleteTasks: boolean) => request<void>('DELETE', `/api/v1/projects/${enc(id)}${deleteTasks ? '?delete_tasks=true' : ''}`),
+
+  filters: () => request<{ filters: Filter[] }>('GET', '/api/v1/filters').then((r) => r.filters),
+  createFilter: (body: FilterPatch & { name: string; query: string }) => request<Filter>('POST', '/api/v1/filters', body),
+  updateFilter: (id: string, patch: FilterPatch) => request<Filter>('POST', `/api/v1/filters/${enc(id)}`, patch),
+  deleteFilter: (id: string) => request<void>('DELETE', `/api/v1/filters/${enc(id)}`),
+  runFilter: (query: string, today: string, weekStart: number) => request<FilterResult>('POST', '/api/v1/filters/run', { query, today, week_start: weekStart }),
+
+  shares: () => request<{ me: string; shares: Share[] }>('GET', '/v1/shares'),
+  invite: (projectId: string, role: Role) => request<{ code: string; expiresInHours: number }>('POST', `/v1/projects/${enc(projectId)}/invites`, { role }),
+  join: (code: string) => request<{ projectId: string }>('POST', '/v1/invites/redeem', { code }),
+  setRole: (projectId: string, userId: string, role: Role) => request<void>('POST', `/v1/projects/${enc(projectId)}/members/${enc(userId)}`, { role }),
+  /** Takes someone out of a project; `me` leaves it. */
+  removeMember: (projectId: string, userId: string) => request<void>('DELETE', `/v1/projects/${enc(projectId)}/members/${enc(userId)}`),
+  stopSharing: (projectId: string) => request<void>('DELETE', `/v1/projects/${enc(projectId)}/share`),
+
   createSection: (projectId: string, name: string) => request<Section>('POST', '/api/v1/sections', { project_id: projectId, name }),
   renameSection: (id: string, name: string) => request<Section>('POST', `/api/v1/sections/${enc(id)}`, { name }),
   deleteSection: (id: string) => request<void>('DELETE', `/api/v1/sections/${enc(id)}`),

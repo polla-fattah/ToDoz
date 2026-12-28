@@ -125,6 +125,22 @@ class Shares {
     return out;
   }
 
+  /// The other people whose copy of a file [userId] may read: members of a shared project that has a file with this
+  /// [hash] in it. Each person's files are stored apart, and only the one who attached a file uploaded it.
+  Set<String> fileHolders(String userId, String hash) {
+    final out = <String>{};
+    for (final r in store.db.select("SELECT row_id FROM fields WHERE user_id = ? AND tbl = 'attachments' AND col = 'hash' AND value = ?", [userId, jsonEncode(hash)])) {
+      final row = r['row_id'] as String;
+      if (_field(userId, 'attachments', row, presentColumn) != true || _field(userId, 'attachments', row, 'deleted_at') != null) continue;
+      final project = projectOf(userId, 'attachments', row, const []);
+      if (project == null || roleIn(project, userId) == null) continue;
+      for (final p in participants(project)) {
+        if (p.userId != userId && _field(p.userId, 'attachments', row, 'hash') == hash) out.add(p.userId);
+      }
+    }
+    return out;
+  }
+
   // ---------------------------------------------------------------------------
   // Reading a person's space
   // ---------------------------------------------------------------------------

@@ -14,7 +14,7 @@ import 'web_assets.dart';
 
 /// Only this site's own files may run or load; no framing. (The page puts nothing from your tasks in as HTML.)
 const webContentSecurityPolicy =
-    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 final _decoded = <String, List<int>>{};
 

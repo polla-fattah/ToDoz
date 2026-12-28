@@ -21,6 +21,7 @@ class RestContext {
     required this.error,
     required this.authenticate,
     this.onEdited,
+    this.fileSize,
   });
 
   final Store store;
@@ -33,6 +34,9 @@ class RestContext {
 
   /// Called after a script changed data (the webhook sender hooks in here).
   final void Function(String userId, List<FieldEdit> edits)? onEdited;
+
+  /// The size of a file this person uploaded, or null if they have none with that hash.
+  final int? Function(String userId, String hash)? fileSize;
 }
 
 class RestAuth {
@@ -51,6 +55,14 @@ class RestRefusal implements Exception {
   final Map<String, String> headers;
 }
 
+/// The sender's own date and time, like `2026-10-19T14:30`, or null if they sent none.
+DateTime? _localTime(Object? v) {
+  if (v == null) return null;
+  final t = v is String ? DateTime.tryParse(v) : null;
+  if (t == null) throw ModelError(400, 'today must be a local date and time like 2026-10-19T14:30');
+  return DateTime(t.year, t.month, t.day, t.hour, t.minute);
+}
+
 void registerRest(Router router, RestContext c) {
   Future<Response> run(Request r, {required bool write, required FutureOr<Object?> Function(UserModel m, Map<String, Object?> body) f, int okStatus = 200}) async {
     try {
@@ -65,14 +77,14 @@ void registerRest(Router router, RestContext c) {
           body = parsed.cast<String, Object?>();
         }
       }
-      final model = UserModel(c.store, auth.userId, source: 'api:${auth.tokenId}');
+      final model = UserModel(c.store, auth.userId, source: 'api:${auth.tokenId}', enforceRoles: true);
       final result = await f(model, body);
       if (result == null) return Response(204);
       return c.json(okStatus, result);
     } on RestRefusal catch (e) {
       return c.error(e.status, e.code, e.message).change(headers: e.headers);
     } on ModelError catch (e) {
-      return c.error(e.status, e.status == 404 ? 'not_found' : 'bad_request', e.message);
+      return c.error(e.status, e.status == 404 ? 'not_found' : (e.status == 403 ? 'forbidden' : 'bad_request'), e.message);
     }
   }
 
@@ -138,12 +150,7 @@ void registerRest(Router router, RestContext c) {
         if (text.length > 2000) throw ModelError(400, 'The text is too long');
         final project = b['project_id'];
         if (project != null && project is! String) throw ModelError(400, 'project_id must be text');
-        DateTime? today;
-        if (b['today'] != null) {
-          today = b['today'] is String ? DateTime.tryParse(b['today'] as String) : null;
-          if (today == null) throw ModelError(400, 'today must be a local date and time like 2026-10-19T14:30');
-          today = DateTime(today.year, today.month, today.day, today.hour, today.minute);
-        }
+        final today = _localTime(b['today']);
         if (project != null && !m.projectExists(project as String)) throw ModelError(404, 'The project does not exist');
         final extra = {for (final k in const ['location', 'alert_mode', 'speak_title']) if (b[k] != null) k: b[k]};
         return m.taskFromText(text, projectId: (project as String?) ?? inboxId, today: today, extra: extra);
@@ -154,12 +161,7 @@ void registerRest(Router router, RestContext c) {
         final text = b['text'];
         if (text is! String) throw ModelError(400, 'Send {"text": "..."}');
         if (text.length > 2000) throw ModelError(400, 'The text is too long');
-        DateTime? today;
-        if (b['today'] != null) {
-          today = b['today'] is String ? DateTime.tryParse(b['today'] as String) : null;
-          if (today == null) throw ModelError(400, 'today must be a local date and time like 2026-10-19T14:30');
-          today = DateTime(today.year, today.month, today.day, today.hour, today.minute);
-        }
+        final today = _localTime(b['today']);
         final project = b['project_id'];
         if (project != null && (project is! String || !m.projectExists(project))) throw ModelError(404, 'The project does not exist');
         return m.quickAddPreview(text, projectId: (project as String?) ?? inboxId, today: today);
@@ -217,13 +219,29 @@ void registerRest(Router router, RestContext c) {
         if (!m.taskExists(task)) throw ModelError(404, 'No such task');
         return {'comments': m.comments(task)};
       }));
-  router.post('/api/v1/comments', (Request r) => run(r, write: true, okStatus: 201, f: (m, b) => m.createComment(b)));
+  router.post('/api/v1/comments', (Request r) => run(r, write: true, okStatus: 201, f: (m, b) => m.createComment(b, hasFile: (hash) => c.fileSize?.call(m.userId, hash))));
   router.delete('/api/v1/comments/<id>', (Request r, String id) => run(r, write: true, f: (m, _) {
         m.deleteComment(id);
         return null;
       }));
 
   router.get('/api/v1/filters', (Request r) => run(r, write: false, f: (m, _) => {'filters': m.filters()}));
+  router.post('/api/v1/filters', (Request r) => run(r, write: true, okStatus: 201, f: (m, b) => m.createFilter(b)));
+
+  /// The open tasks that fit a query (saved or not yet). Body: `query`, optionally `today`, the sender's local date and
+  /// time like `2026-10-19T14:30`, and `week_start` (1 = Monday). Must be registered before the `<id>` route below.
+  router.post('/api/v1/filters/run', (Request r) => run(r, write: false, f: (m, b) {
+        final query = b['query'], week = b['week_start'] ?? 1;
+        if (query is! String || query.length > 2000) throw ModelError(400, 'Send {"query": "today | overdue"}');
+        if (week is! int || week < 1 || week > 7) throw ModelError(400, 'week_start must be 1 (Monday) to 7');
+        return m.runFilter(query, today: _localTime(b['today']), weekStart: week);
+      }));
+
+  router.post('/api/v1/filters/<id>', (Request r, String id) => run(r, write: true, f: (m, b) => m.updateFilter(id, b)));
+  router.delete('/api/v1/filters/<id>', (Request r, String id) => run(r, write: true, f: (m, _) {
+        m.deleteFilter(id);
+        return null;
+      }));
 
   router.get('/api/v1/reminders', (Request r) => run(r, write: false, f: (m, _) {
         final task = q(r, 'task_id');

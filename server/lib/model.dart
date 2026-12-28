@@ -7,15 +7,20 @@
 /// callers can work with plain objects.
 library;
 
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:taskflow_core/date_parser.dart';
+import 'package:taskflow_core/filter.dart';
 import 'package:taskflow_core/location.dart';
 import 'package:taskflow_core/quick_add.dart';
 import 'package:taskflow_core/recurrence.dart';
 import 'package:taskflow_core/reminder.dart';
+import 'package:taskflow_core/sharing.dart';
 import 'package:taskflow_core/sync.dart';
+import 'package:taskflow_core/view_options.dart';
 
+import 'blobs.dart' show isBlobHash;
 import 'store.dart';
 
 /// A request the person made that cannot be done; [message] says why.
@@ -29,6 +34,7 @@ class ModelError implements Exception {
 
 const inboxId = 'inbox';
 const maxTaskDepth = 4;
+const maxProjectDepth = 3;
 
 typedef Rows = Map<String, Map<String, Object?>>;
 
@@ -37,11 +43,15 @@ String _iso(Object? seconds) => seconds is int ? DateTime.fromMillisecondsSinceE
 /// A read-only view of one person's data at one moment, with the writes that
 /// keep it consistent.
 class UserModel {
-  UserModel(this.store, this.userId, {this.source = 'api'}) : _data = store.snapshot(userId);
+  UserModel(this.store, this.userId, {this.source = 'api', this.enforceRoles = false}) : _data = store.snapshot(userId);
 
   final Store store;
   final String userId;
   final String source;
+
+  /// Refuse, with a reason, what this person's role in a shared project does not let them write. Without it such a
+  /// write is quietly undone, as it is for a phone that synced one.
+  final bool enforceRoles;
   Map<String, Rows> _data;
 
   Rows table(String name) => _data.putIfAbsent(name, () => {});
@@ -54,6 +64,37 @@ class UserModel {
 
   DateTime get now => store.now;
   int get _nowSec => now.millisecondsSinceEpoch ~/ 1000;
+
+  /// Every write goes through here.
+  void _save(List<FieldEdit> edits) {
+    if (enforceRoles) _checkRoles(edits);
+    store.applyEdits(userId, source, edits);
+  }
+
+  void _checkRoles(List<FieldEdit> edits) {
+    final roles = store.shares.rolesOf(userId);
+    if (roles.isEmpty) return;
+    Object? written(String table, String row, String col) => edits.where((e) => e.table == table && e.row == row && e.col == col).firstOrNull?.value;
+    Object? now(String table, String? row, String col) => row == null ? null : _data[table]?[row]?[col] ?? written(table, row, col);
+    for (final e in edits) {
+      if (!sharedTables.contains(e.table) || e.col == 'updated_at') continue;
+      final task = switch (e.table) {
+        'comments' => now('comments', e.row, 'task_id') as String?,
+        'attachments' => now('comments', now('attachments', e.row, 'comment_id') as String?, 'task_id') as String?,
+        _ => null,
+      };
+      final projects = switch (e.table) {
+        'projects' => [e.row],
+        'sections' || 'tasks' => [now(e.table, e.row, 'project_id'), written(e.table, e.row, 'project_id')],
+        _ => [now('tasks', task, 'project_id')],
+      };
+      for (final p in projects) {
+        final role = roles[p];
+        if (role == null || mayWrite(role, e.table, e.col)) continue;
+        throw ModelError(403, role == ShareRole.viewer ? 'You can only look at this shared project' : 'Only an owner or admin can change a shared project and its sections');
+      }
+    }
+  }
 
   static final _rand = Random.secure();
 
@@ -150,7 +191,7 @@ class UserModel {
       if (samePlace('${p['name']}', (p['latitude'] as num).toDouble(), (p['longitude'] as num).toDouble(), name, la, ln)) return _placeView(e.key);
     }
     final id = newId();
-    store.applyEdits(userId, source, _newPlace(id, name.trim(), la, ln, defaultLinkRadiusMeters));
+    _save(_newPlace(id, name.trim(), la, ln, defaultLinkRadiusMeters));
     reload();
     return _placeView(id);
   }
@@ -237,6 +278,8 @@ class UserModel {
       'created_at': _iso(t['created_at']),
       'updated_at': _iso(t['updated_at']),
       'order': t['sort_order'] ?? 0,
+      'assignee_id': t['assignee_id'],
+      'assigned_by': t['assigned_by'],
     };
   }
 
@@ -298,7 +341,27 @@ class UserModel {
       'is_archived': p['is_archived'] == 1,
       'is_inbox': id == inboxId,
       'order': p['sort_order'] ?? 0,
+      'view_options': _viewOptions(p['view_options']),
     };
+  }
+
+  /// How a project or filter is shown (layout, group, sort and the rest), or null if nobody chose yet.
+  Map<String, Object?>? _viewOptions(Object? stored) =>
+      stored is String && stored.isNotEmpty ? (jsonDecode(ViewOptions.decode(stored).encode()) as Map).cast<String, Object?>() : null;
+
+  /// View options as a caller sent them, ready to store. Unknown values are refused, missing ones get the default.
+  String _checkViewOptions(Object? v) {
+    if (v is! Map) throw ModelError(400, 'view_options must be an object like {"layout": "board", "group": "date", "sort": "priority"}');
+    void oneOf(String key, List<Enum> values) {
+      if (v[key] != null && !values.any((e) => e.name == v[key])) {
+        throw ModelError(400, '$key must be one of ${values.map((e) => e.name).join(', ')}');
+      }
+    }
+
+    oneOf('layout', ViewLayout.values);
+    oneOf('group', Grouping.values);
+    oneOf('sort', SortBy.values);
+    return ViewOptions.decode(jsonEncode(v)).encode();
   }
 
   List<Map<String, Object?>> projects() => [
@@ -318,16 +381,109 @@ class UserModel {
           if (_live(e.value)) {'id': e.key, 'name': e.value['name'], 'color': e.value['color'], 'is_favorite': e.value['is_favorite'] == 1},
       ];
 
-  List<Map<String, Object?>> comments(String taskId) => [
-        for (final e in table('comments').entries)
-          if (_live(e.value) && e.value['task_id'] == taskId)
-            {'id': e.key, 'task_id': taskId, 'content': e.value['body'], 'posted_at': _iso(e.value['created_at'])},
-      ]..sort((a, b) => (a['posted_at'] as String).compareTo(b['posted_at'] as String));
+  /// A task's comments, oldest first, each with its writer and its files. The bytes of a file are at
+  /// `/v1/blobs/<hash>`.
+  List<Map<String, Object?>> comments(String taskId) {
+    final files = <String, List<Map<String, Object?>>>{};
+    for (final e in table('attachments').entries) {
+      final a = e.value;
+      if (!_live(a) || a['comment_id'] is! String) continue;
+      files.putIfAbsent(a['comment_id'] as String, () => []).add({
+        'id': e.key,
+        'file_name': a['file_name'],
+        'mime_type': a['mime_type'] ?? 'application/octet-stream',
+        'size_bytes': a['size_bytes'] ?? 0,
+        'hash': a['hash'],
+      });
+    }
+    return [
+      for (final e in table('comments').entries)
+        if (_live(e.value) && e.value['task_id'] == taskId)
+          {
+            'id': e.key,
+            'task_id': taskId,
+            'content': e.value['body'],
+            'posted_at': _iso(e.value['created_at']),
+            'author_id': e.value['author_id'],
+            'attachments': files[e.key] ?? const <Object>[],
+          },
+    ]..sort((a, b) => (a['posted_at'] as String).compareTo(b['posted_at'] as String));
+  }
+
+  Map<String, Object?> _filterView(String id) {
+    final f = _row('filters', id)!;
+    return {
+      'id': id,
+      'name': f['name'],
+      'query': f['query'],
+      'color': f['color'],
+      'is_favorite': f['is_favorite'] == 1,
+      'order': f['sort_order'] ?? 0,
+      'view_options': _viewOptions(f['view_options']),
+    };
+  }
 
   List<Map<String, Object?>> filters() => [
         for (final e in table('filters').entries)
-          if (_live(e.value)) {'id': e.key, 'name': e.value['name'], 'query': e.value['query'], 'color': e.value['color'], 'is_favorite': e.value['is_favorite'] == 1},
-      ];
+          if (_live(e.value)) _filterView(e.key),
+      ]..sort((a, b) => (a['order'] as int).compareTo(b['order'] as int));
+
+  /// The names a filter can use, with [today] as the person's own date and time.
+  FilterEnv _filterEnv(DateTime today, int weekStart) {
+    final shares = store.shares.infoFor(userId);
+    return FilterEnv(
+      now: today,
+      weekStart: weekStart,
+      projects: [for (final p in projects()) FilterProject(p['id'] as String, '${p['name']}', parentId: p['parent_id'] as String?)],
+      sections: [for (final s in sections()) FilterSectionInfo(s['id'] as String, '${s['project_id']}', '${s['name']}')],
+      currentUserId: userId,
+      memberNames: {for (final s in shares) for (final m in s.members) m.userId: m.name},
+      sharedProjectIds: {for (final s in shares) s.projectId},
+    );
+  }
+
+  /// The open tasks that fit [query], as one list for each part between commas: `{lists: [{query, task_ids}]}`. A
+  /// query that cannot be read gives `{error: {message, start, end}}` instead, saying which part is wrong.
+  Map<String, Object?> runFilter(String query, {DateTime? today, int weekStart = 1}) {
+    final here = today ?? now;
+    final CompiledFilter filter;
+    try {
+      filter = parseFilter(query, _filterEnv(here, weekStart));
+    } on FilterException catch (e) {
+      return {'error': {'message': e.message, 'start': e.start, 'end': e.end}};
+    }
+    // "created: today" means the person's today, so creation times move to their clock (to the nearest quarter hour).
+    final offset = Duration(minutes: 15 * (DateTime.utc(here.year, here.month, here.day, here.hour, here.minute).difference(now.toUtc()).inMinutes / 15).round());
+    final open = [
+      for (final view in tasks())
+        () {
+          final t = _row('tasks', view['id'] as String)!;
+          final created = DateTime.fromMillisecondsSinceEpoch(((t['created_at'] as int?) ?? 0) * 1000, isUtc: true).add(offset);
+          return FilterTask(
+            id: view['id'] as String,
+            title: '${t['title']}',
+            description: '${t['description'] ?? ''}',
+            projectId: '${t['project_id']}',
+            sectionId: t['section_id'] as String?,
+            parentId: t['parent_id'] as String?,
+            priority: (t['priority'] as int?) ?? 4,
+            dueDate: t['due_date'] as String?,
+            dueTime: t['due_time'] as String?,
+            recurrence: t['recurrence'] as String?,
+            deadline: t['deadline'] as String?,
+            labels: [for (final l in view['labels'] as List) '$l'.toLowerCase()],
+            createdAt: DateTime(created.year, created.month, created.day, created.hour, created.minute, created.second),
+            assigneeId: t['assignee_id'] as String?,
+            assignedById: t['assigned_by'] as String?,
+          );
+        }(),
+    ];
+    return {
+      'lists': [
+        for (final b in filter.branches) {'query': b.text, 'task_ids': [for (final t in open) if (b.matches(t)) t.id]},
+      ],
+    };
+  }
 
   List<Map<String, Object?>> reminders(String taskId) => [
         for (final r in _reminders(taskId)) {'id': r.id, 'task_id': taskId, 'spec': r.spec},
@@ -424,6 +580,14 @@ class UserModel {
     if (v is! String || v.trim().isEmpty) throw ModelError(400, 'A $what needs a name');
     if (v.trim().length > 200) throw ModelError(400, 'A $what name is limited to 200 characters');
     return v.trim();
+  }
+
+  /// Checks that [who] can be given tasks of [project]: a member of it, or null for nobody.
+  String? _assignee(Object? who, String project) {
+    if (who == null) return null;
+    if (who is! String) throw ModelError(400, 'assignee_id must be the id of a member, or null');
+    if (store.shares.roleIn(project, who) == null) throw ModelError(400, 'That person is not in this project');
+    return who;
   }
 
   void _checkWhen({String? date, String? time, String? recurrence, String? deadline}) {
@@ -662,6 +826,7 @@ class UserModel {
     _checkWhen(date: date, time: time, recurrence: rec, deadline: deadline);
     final dur = body['duration_minutes'];
     if (dur != null && (dur is! int || dur < 1 || dur > 14400)) throw ModelError(400, 'duration_minutes must be 1 to 14400');
+    final assignee = _assignee(body['assignee_id'], project);
     final labels = body['labels'];
     if (labels != null && (labels is! List || labels.any((l) => l is! String))) throw ModelError(400, 'labels must be a list of names');
 
@@ -680,6 +845,8 @@ class UserModel {
       if (rec != null) FieldEdit('tasks', id, 'recurrence', rec),
       if (deadline != null) FieldEdit('tasks', id, 'deadline', deadline),
       if (dur != null) FieldEdit('tasks', id, 'duration_minutes', dur),
+      if (assignee != null) FieldEdit('tasks', id, 'assignee_id', assignee),
+      if (assignee != null) FieldEdit('tasks', id, 'assigned_by', userId),
       if (body['alert_mode'] != null) FieldEdit('tasks', id, 'alert_mode', _alertMode(body['alert_mode'])),
       if (body['speak_title'] != null) FieldEdit('tasks', id, 'speak_title', _speakTitle(body['speak_title'])),
       FieldEdit('tasks', id, 'sort_order', _nextOrder('tasks', (r) => r['project_id'] == project && r['parent_id'] == parent)),
@@ -691,7 +858,7 @@ class UserModel {
     if (body['location'] != null) edits.addAll(_locationEdits(id, body['location']));
     if (body['reminders'] != null) edits.addAll(_reminderEdits(id, body['reminders']));
     if (labels is List) edits.addAll(_labelEdits(id, labels.cast<String>()));
-    store.applyEdits(userId, source, edits);
+    _save(edits);
     reload();
     return taskView(id);
   }
@@ -761,11 +928,29 @@ class UserModel {
       set('project_id', project);
       set('section_id', section);
       set('parent_id', parent);
+      // Someone who is not in the new project cannot keep the task.
+      void leave(String task) {
+        final who = _row('tasks', task)!['assignee_id'];
+        if (who is! String || project == _row('tasks', task)!['project_id'] || store.shares.roleIn(project!, who) != null) return;
+        if (task == id && body.containsKey('assignee_id')) return;
+        edits..add(FieldEdit('tasks', task, 'assignee_id', null))..add(FieldEdit('tasks', task, 'assigned_by', null));
+      }
+
+      leave(id);
       // Sub-tasks travel with their parent.
       for (final d in _descendants(id)) {
+        leave(d);
         final dr = _row('tasks', d)!;
         if (dr['project_id'] != project) edits.add(FieldEdit('tasks', d, 'project_id', project));
         if (dr['section_id'] != section) edits.add(FieldEdit('tasks', d, 'section_id', section));
+      }
+    }
+    if (body.containsKey('assignee_id')) {
+      final project = edits.where((e) => e.row == id && e.col == 'project_id').firstOrNull?.value ?? t!['project_id'];
+      final who = _assignee(body['assignee_id'], project as String);
+      if (who != t!['assignee_id']) {
+        set('assignee_id', who);
+        set('assigned_by', who == null ? null : userId);
       }
     }
     final labels = body['labels'];
@@ -775,7 +960,7 @@ class UserModel {
     }
     if (edits.isNotEmpty) {
       edits.add(FieldEdit('tasks', id, 'updated_at', _nowSec));
-      store.applyEdits(userId, source, edits);
+      _save(edits);
       reload();
     }
     return taskView(id);
@@ -804,7 +989,7 @@ class UserModel {
       }
     }
     if (edits.isNotEmpty) {
-      store.applyEdits(userId, source, edits);
+      _save(edits);
       reload();
     }
   }
@@ -862,7 +1047,7 @@ class UserModel {
         }
       }
     }
-    store.applyEdits(userId, source, edits);
+    _save(edits);
     reload();
     return taskView(id);
   }
@@ -881,7 +1066,7 @@ class UserModel {
         lastAt = at;
       }
     }
-    store.applyEdits(userId, source, [
+    _save([
       FieldEdit('tasks', id, 'completed_at', null),
       FieldEdit('tasks', id, 'updated_at', _nowSec),
       if (last != null) FieldEdit('completions', last, presentColumn, false),
@@ -898,7 +1083,7 @@ class UserModel {
     for (final target in [id, ..._descendants(id)]) {
       edits..add(FieldEdit('tasks', target, 'deleted_at', stamp))..add(FieldEdit('tasks', target, 'updated_at', stamp));
     }
-    store.applyEdits(userId, source, edits);
+    _save(edits);
     reload();
   }
 
@@ -906,20 +1091,43 @@ class UserModel {
   // Projects, sections, labels, comments
   // ---------------------------------------------------------------------------
 
+  /// How deep a project sits: 1 at the top level, 0 for no project.
+  int _projectLevel(String? id) {
+    var level = 0;
+    for (var c = id; c != null && level < 10; c = _row('projects', c)?['parent_id'] as String?) {
+      if (_live(_row('projects', c))) level++;
+    }
+    return level;
+  }
+
+  Iterable<String> _subProjects(String id) => [
+        for (final e in table('projects').entries)
+          if (_live(e.value) && e.value['parent_id'] == id) e.key,
+      ];
+
+  void _checkProjectMove(String id, Object? parent) {
+    if (parent == null) return;
+    if (parent is! String || !projectExists(parent)) throw ModelError(404, 'The parent project does not exist');
+    if (parent == inboxId) throw ModelError(400, 'A project cannot go inside the Inbox');
+    String? c = parent;
+    for (var i = 0; c != null && i < 10; i++, c = _row('projects', c)?['parent_id'] as String?) {
+      if (c == id) throw ModelError(400, 'A project cannot go inside itself');
+    }
+    int height(String p, [int guard = 0]) => guard > 10 ? 0 : _subProjects(p).fold(1, (h, k) => max(h, 1 + height(k, guard + 1)));
+    if (_projectLevel(parent) + height(id) > maxProjectDepth) throw ModelError(400, 'Projects go at most $maxProjectDepth levels deep');
+  }
+
   Map<String, Object?> createProject(Map<String, Object?> body) {
     final name = _name(body['name'], 'project');
     final parent = body['parent_id'] as String?;
     if (parent != null && !projectExists(parent)) throw ModelError(404, 'The parent project does not exist');
-    var depth = 0;
-    for (var c = parent; c != null && depth < 10; c = _row('projects', c)?['parent_id'] as String?) {
-      depth++;
-    }
-    if (depth >= 3) throw ModelError(400, 'Projects go at most 3 levels deep');
+    if (parent == inboxId) throw ModelError(400, 'A project cannot go inside the Inbox');
+    if (_projectLevel(parent) >= maxProjectDepth) throw ModelError(400, 'Projects go at most $maxProjectDepth levels deep');
     final color = body['color'] ?? 0xFF57927C;
     if (color is! int) throw ModelError(400, 'color must be a number such as 0xFF57927C');
     final id = newId();
     final stamp = _nowSec;
-    store.applyEdits(userId, source, [
+    _save([
       FieldEdit('projects', id, presentColumn, true),
       FieldEdit('projects', id, 'name', name),
       FieldEdit('projects', id, 'color', color),
@@ -935,9 +1143,10 @@ class UserModel {
   }
 
   Map<String, Object?> updateProject(String id, Map<String, Object?> body) {
-    if (id == inboxId) throw ModelError(400, 'The Inbox cannot be changed');
-    if (!_live(_row('projects', id))) throw ModelError(404, 'No such project');
-    final p = _row('projects', id)!;
+    // How the Inbox is shown can be changed; the Inbox itself cannot.
+    if (id == inboxId && body.keys.any((k) => k != 'view_options')) throw ModelError(400, 'The Inbox cannot be changed');
+    if (id != inboxId && !_live(_row('projects', id))) throw ModelError(404, 'No such project');
+    final p = _row('projects', id) ?? const <String, Object?>{};
     final edits = <FieldEdit>[];
     if (body.containsKey('name')) edits.add(FieldEdit('projects', id, 'name', _name(body['name'], 'project')));
     if (body.containsKey('color')) {
@@ -946,21 +1155,32 @@ class UserModel {
     }
     if (body.containsKey('is_favorite')) edits.add(FieldEdit('projects', id, 'is_favorite', body['is_favorite'] == true ? 1 : 0));
     if (body.containsKey('is_archived')) edits.add(FieldEdit('projects', id, 'is_archived', body['is_archived'] == true ? 1 : 0));
+    if (body.containsKey('parent_id') && body['parent_id'] != p['parent_id']) {
+      final parent = body['parent_id'] as String?;
+      _checkProjectMove(id, parent);
+      edits
+        ..add(FieldEdit('projects', id, 'parent_id', parent))
+        ..add(FieldEdit('projects', id, 'sort_order', _nextOrder('projects', (r) => r['parent_id'] == parent)));
+    }
+    if (body.containsKey('view_options')) edits.add(FieldEdit('projects', id, 'view_options', _checkViewOptions(body['view_options'])));
     edits.removeWhere((e) => p[e.col] == e.value);
     if (edits.isNotEmpty) {
       edits.add(FieldEdit('projects', id, 'updated_at', _nowSec));
-      store.applyEdits(userId, source, edits);
+      _save(edits);
       reload();
     }
     return projectView(id);
   }
 
-  /// Trashes a project; its tasks go to the Inbox unless [deleteTasks].
+  /// Trashes a project; its tasks go to the Inbox unless [deleteTasks], and its sub-projects move up one level.
   void deleteProject(String id, {bool deleteTasks = false}) {
     if (id == inboxId) throw ModelError(400, 'The Inbox cannot be deleted');
     if (!_live(_row('projects', id))) throw ModelError(404, 'No such project');
     final stamp = _nowSec;
     final edits = <FieldEdit>[FieldEdit('projects', id, 'deleted_at', stamp), FieldEdit('projects', id, 'updated_at', stamp)];
+    for (final sub in _subProjects(id)) {
+      edits..add(FieldEdit('projects', sub, 'parent_id', _row('projects', id)!['parent_id']))..add(FieldEdit('projects', sub, 'updated_at', stamp));
+    }
     for (final e in table('tasks').entries) {
       if (!_live(e.value) || e.value['project_id'] != id) continue;
       if (deleteTasks) {
@@ -975,7 +1195,7 @@ class UserModel {
     for (final e in table('sections').entries) {
       if (_live(e.value) && e.value['project_id'] == id) edits..add(FieldEdit('sections', e.key, 'deleted_at', stamp))..add(FieldEdit('sections', e.key, 'updated_at', stamp));
     }
-    store.applyEdits(userId, source, edits);
+    _save(edits);
     reload();
   }
 
@@ -985,7 +1205,7 @@ class UserModel {
     final name = _name(body['name'], 'section');
     final id = newId();
     final stamp = _nowSec;
-    store.applyEdits(userId, source, [
+    _save([
       FieldEdit('sections', id, presentColumn, true),
       FieldEdit('sections', id, 'project_id', project),
       FieldEdit('sections', id, 'name', name),
@@ -1005,7 +1225,7 @@ class UserModel {
     if (body.containsKey('name')) {
       final name = _name(body['name'], 'section');
       if (name != s!['name']) {
-        store.applyEdits(userId, source, [FieldEdit('sections', id, 'name', name), FieldEdit('sections', id, 'updated_at', _nowSec)]);
+        _save([FieldEdit('sections', id, 'name', name), FieldEdit('sections', id, 'updated_at', _nowSec)]);
         reload();
       }
     }
@@ -1019,7 +1239,7 @@ class UserModel {
     for (final e in table('tasks').entries) {
       if (_live(e.value) && e.value['section_id'] == id) edits..add(FieldEdit('tasks', e.key, 'section_id', null))..add(FieldEdit('tasks', e.key, 'updated_at', stamp));
     }
-    store.applyEdits(userId, source, edits);
+    _save(edits);
     reload();
   }
 
@@ -1029,7 +1249,7 @@ class UserModel {
       if ((l['name'] as String).toLowerCase() == name.toLowerCase()) return l;
     }
     final id = newId();
-    store.applyEdits(userId, source, _newLabel(id, name));
+    _save(_newLabel(id, name));
     reload();
     return labels().firstWhere((l) => l['id'] == id);
   }
@@ -1059,7 +1279,7 @@ class UserModel {
     }
     if (edits.isNotEmpty) {
       edits.add(FieldEdit('labels', id, 'updated_at', _nowSec));
-      store.applyEdits(userId, source, edits);
+      _save(edits);
       reload();
     }
     return labels().firstWhere((x) => x['id'] == id);
@@ -1071,24 +1291,51 @@ class UserModel {
     for (final key in table('task_labels').keys) {
       if (key.endsWith('|$id')) edits.add(FieldEdit('task_labels', key, presentColumn, false));
     }
-    store.applyEdits(userId, source, edits);
+    _save(edits);
     reload();
   }
 
-  Map<String, Object?> createComment(Map<String, Object?> body) {
+  /// The file a comment brings, checked: `{file_name, mime_type, size_bytes, hash}`, uploaded before to
+  /// `/v1/blobs/<hash>`.
+  ({String name, String mime, int size, String hash})? _checkAttachment(Object? v, int? Function(String hash)? stored) {
+    if (v == null) return null;
+    final hash = v is Map ? v['hash'] : null, name = v is Map ? v['file_name'] : null, mime = v is Map ? v['mime_type'] : null;
+    if (hash is! String || !isBlobHash(hash) || name is! String || name.trim().isEmpty || name.length > 255) {
+      throw ModelError(400, 'attachment must be {"file_name", "mime_type", "hash"}, with hash the SHA-256 of the file');
+    }
+    if (mime != null && (mime is! String || !RegExp(r'^[\w.+-]+/[\w.+-]+$').hasMatch(mime))) throw ModelError(400, 'mime_type must look like image/png');
+    final size = stored?.call(hash);
+    if (size == null) throw ModelError(400, 'Upload the file first, to /v1/blobs/$hash');
+    return (name: name.trim(), mime: (mime as String?) ?? 'application/octet-stream', size: size, hash: hash);
+  }
+
+  /// Writes a comment; with `attachment` it holds that file. [hasFile] gives the size of a file this person uploaded.
+  Map<String, Object?> createComment(Map<String, Object?> body, {int? Function(String hash)? hasFile}) {
     final task = body['task_id'];
     if (task is! String || !taskExists(task)) throw ModelError(404, 'The task does not exist');
     final text = body['content'] ?? body['body'];
     if (text is! String || text.trim().isEmpty) throw ModelError(400, 'A comment cannot be empty');
     if (text.length > 20000) throw ModelError(400, 'Comments are limited to 20000 characters');
-    final id = newId();
+    final file = _checkAttachment(body['attachment'], hasFile);
+    final id = newId(), fileId = newId();
     final stamp = _nowSec;
-    store.applyEdits(userId, source, [
+    _save([
       FieldEdit('comments', id, presentColumn, true),
       FieldEdit('comments', id, 'task_id', task),
       FieldEdit('comments', id, 'body', text.trim()),
+      FieldEdit('comments', id, 'author_id', userId),
       FieldEdit('comments', id, 'created_at', stamp),
       FieldEdit('comments', id, 'updated_at', stamp),
+      if (file != null) ...[
+        FieldEdit('attachments', fileId, presentColumn, true),
+        FieldEdit('attachments', fileId, 'comment_id', id),
+        FieldEdit('attachments', fileId, 'file_name', file.name),
+        FieldEdit('attachments', fileId, 'mime_type', file.mime),
+        FieldEdit('attachments', fileId, 'size_bytes', file.size),
+        FieldEdit('attachments', fileId, 'hash', file.hash),
+        FieldEdit('attachments', fileId, 'created_at', stamp),
+        FieldEdit('attachments', fileId, 'updated_at', stamp),
+      ],
     ]);
     reload();
     return comments(task).firstWhere((c) => c['id'] == id);
@@ -1097,7 +1344,76 @@ class UserModel {
   void deleteComment(String id) {
     final c = _row('comments', id);
     if (!_live(c)) throw ModelError(404, 'No such comment');
-    store.applyEdits(userId, source, [FieldEdit('comments', id, 'deleted_at', _nowSec), FieldEdit('comments', id, 'updated_at', _nowSec)]);
+    final stamp = _nowSec;
+    _save([
+      FieldEdit('comments', id, 'deleted_at', stamp),
+      FieldEdit('comments', id, 'updated_at', stamp),
+      for (final e in table('attachments').entries)
+        if (_live(e.value) && e.value['comment_id'] == id) ...[FieldEdit('attachments', e.key, 'deleted_at', stamp), FieldEdit('attachments', e.key, 'updated_at', stamp)],
+    ]);
+    reload();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Filters
+  // ---------------------------------------------------------------------------
+
+  String _query(Object? v) {
+    if (v is! String || v.trim().isEmpty) throw ModelError(400, 'A filter needs a query, like today | overdue');
+    if (v.length > 2000) throw ModelError(400, 'The query is too long');
+    try {
+      parseFilter(v, _filterEnv(now, 1));
+    } on FilterException catch (e) {
+      throw ModelError(400, e.message);
+    }
+    return v.trim();
+  }
+
+  Map<String, Object?> createFilter(Map<String, Object?> body) {
+    final name = _name(body['name'], 'filter');
+    final query = _query(body['query']);
+    final color = body['color'] ?? 0xFF4180FF;
+    if (color is! int) throw ModelError(400, 'color must be a number such as 0xFF4180FF');
+    final options = body['view_options'] == null ? null : _checkViewOptions(body['view_options']);
+    final id = newId();
+    final stamp = _nowSec;
+    _save([
+      FieldEdit('filters', id, presentColumn, true),
+      FieldEdit('filters', id, 'name', name),
+      FieldEdit('filters', id, 'query', query),
+      FieldEdit('filters', id, 'color', color),
+      FieldEdit('filters', id, 'is_favorite', body['is_favorite'] == true ? 1 : 0),
+      FieldEdit('filters', id, 'sort_order', _nextOrder('filters', (_) => true)),
+      if (options != null) FieldEdit('filters', id, 'view_options', options),
+      FieldEdit('filters', id, 'created_at', stamp),
+      FieldEdit('filters', id, 'updated_at', stamp),
+    ]);
+    reload();
+    return _filterView(id);
+  }
+
+  Map<String, Object?> updateFilter(String id, Map<String, Object?> body) {
+    final f = _row('filters', id);
+    if (!_live(f)) throw ModelError(404, 'No such filter');
+    if (body.containsKey('color') && body['color'] is! int) throw ModelError(400, 'color must be a number');
+    final edits = <FieldEdit>[
+      if (body.containsKey('name')) FieldEdit('filters', id, 'name', _name(body['name'], 'filter')),
+      if (body.containsKey('query')) FieldEdit('filters', id, 'query', _query(body['query'])),
+      if (body.containsKey('color')) FieldEdit('filters', id, 'color', body['color']),
+      if (body.containsKey('is_favorite')) FieldEdit('filters', id, 'is_favorite', body['is_favorite'] == true ? 1 : 0),
+      if (body.containsKey('view_options')) FieldEdit('filters', id, 'view_options', _checkViewOptions(body['view_options'])),
+    ]..removeWhere((e) => f![e.col] == e.value);
+    if (edits.isNotEmpty) {
+      _save([...edits, FieldEdit('filters', id, 'updated_at', _nowSec)]);
+      reload();
+    }
+    return _filterView(id);
+  }
+
+  void deleteFilter(String id) {
+    if (!_live(_row('filters', id))) throw ModelError(404, 'No such filter');
+    final stamp = _nowSec;
+    _save([FieldEdit('filters', id, 'deleted_at', stamp), FieldEdit('filters', id, 'updated_at', stamp)]);
     reload();
   }
 
@@ -1139,11 +1455,21 @@ class UserModel {
     return (project: project, section: section, projectKnown: projectKnown, sectionKnown: sectionKnown);
   }
 
+  /// Reads a Quick Add line. In a shared project `+name` means one of its members.
+  ({QuickAddResult parsed, ({String project, String? section, bool projectKnown, bool sectionKnown}) place, ShareMember? assignee}) _readLine(
+      String text, String projectId, DateTime today) {
+    var parsed = parseQuickAdd(text, today);
+    final place = _place(parsed, projectId);
+    final share = place.projectKnown ? store.shares.infoFor(userId).where((s) => s.projectId == place.project).firstOrNull : null;
+    if (share == null) return (parsed: parsed, place: place, assignee: null);
+    parsed = parseQuickAdd(text, today, memberNames: [for (final m in share.members) m.name]);
+    return (parsed: parsed, place: _place(parsed, projectId), assignee: share.members.where((m) => m.name == parsed.assigneeName).firstOrNull);
+  }
+
   /// What a Quick Add line means, without saving anything: for the live preview while typing. [tokens] give the
   /// position of each recognised word in [text] (kind, start, end) so it can be highlighted.
   Map<String, Object?> quickAddPreview(String text, {String projectId = inboxId, DateTime? today}) {
-    final parsed = parseQuickAdd(text, today ?? now);
-    final place = _place(parsed, projectId);
+    final (:parsed, :place, :assignee) = _readLine(text, projectId, today ?? now);
     String? name(String table, String? id) => id == null ? null : (id == inboxId ? 'Inbox' : this.table(table)[id]?['name'] as String?);
     return {
       'title': parsed.title.trim(),
@@ -1155,6 +1481,7 @@ class UserModel {
       'location': parsed.place == null ? null : _linkLocation(parsed.place!),
       'project': {'id': place.project, 'name': name('projects', place.project), 'typed': parsed.projectName, 'known': place.projectKnown},
       'section': parsed.sectionName == null ? null : {'id': place.section, 'name': name('sections', place.section), 'typed': parsed.sectionName, 'known': place.sectionKnown},
+      'assignee': assignee == null ? null : {'id': assignee.userId, 'name': assignee.name},
       'repeat_error': parsed.repeatError,
       'tokens': [for (final t in parsed.tokens) {'kind': t.kind.name, 'start': t.start, 'end': t.end}],
     };
@@ -1168,13 +1495,13 @@ class UserModel {
   /// [today], which the caller chooses (the server's own clock is UTC). [extra] fields, as [createTask] takes them, win
   /// over what the line says.
   Map<String, Object?> taskFromText(String text, {String projectId = inboxId, DateTime? today, Map<String, Object?> extra = const {}}) {
-    final parsed = parseQuickAdd(text.trim(), today ?? now);
+    final (:parsed, :place, :assignee) = _readLine(text.trim(), projectId, today ?? now);
     if (parsed.title.isEmpty) throw ModelError(400, 'The text has no title');
-    final place = _place(parsed, projectId);
     final body = <String, Object?>{
       'title': parsed.title,
       'project_id': place.project,
       if (place.section != null) 'section_id': place.section,
+      if (assignee != null) 'assignee_id': assignee.userId,
       if (parsed.priority != null) 'priority': parsed.priority,
       if (parsed.due != null) 'due_date': formatDate(parsed.due!),
       if (parsed.dueTime != null && parsed.due != null) 'due_time': formatTime(parsed.dueTime!),

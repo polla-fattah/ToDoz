@@ -22,6 +22,7 @@ import { TaskPanel } from './components/TaskPanel';
 import { useData, type AddOptions } from './state/data';
 import { UiContext, type DragHandlers, type UiApi } from './state/ui';
 import { todayIso } from './lib/dates';
+import { taskIdOf } from './lib/grouping';
 import { isTyping, useKeydown } from './ui/hooks';
 
 /** Pointer position first (so a project in the sidebar or an empty column can be hit), then the nearest item. */
@@ -62,6 +63,7 @@ export function Layout() {
 
   const closeTask = useCallback(() => setOpenId(null), []);
   const anyModal = !!quick || palette;
+  const otherDialog = () => !!document.querySelector('.modal.dialog'); // one that a page or the sidebar opened
   useKeydown((e) => {
     const typing = isTyping(e.target);
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -77,7 +79,7 @@ export function Layout() {
       else if (sidebar) setSidebar(false);
       return;
     }
-    if (typing || e.ctrlKey || e.metaKey || e.altKey || anyModal) return;
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || anyModal || otherDialog()) return;
     if (e.key === 'q' || e.key === 'a') {
       e.preventDefault();
       setQuick({});
@@ -111,7 +113,7 @@ export function Layout() {
     const m = location.pathname.match(/^\/project\/([^/]+)/);
     return m ? { projectId: m[1] } : location.pathname === '/inbox' ? { projectId: data.inbox?.id } : {};
   }, [location.pathname, data.inbox?.id]);
-  const activeTask = activeId ? data.tasks.find((t) => t.id === activeId) : undefined;
+  const activeTask = activeId ? data.tasks.find((t) => t.id === taskIdOf(activeId)) : undefined;
 
   return (
     <UiContext.Provider value={ui}>
@@ -124,7 +126,7 @@ export function Layout() {
           const over = e.over ? String(e.over.id) : '';
           if (over.startsWith('project:')) {
             handlers.current.onDragCancel?.();
-            void data.moveToProject(String(e.active.id), over.slice(8));
+            void data.moveToProject(taskIdOf(String(e.active.id)), over.slice(8));
           } else handlers.current.onDragEnd?.(e);
           stop();
         }}
