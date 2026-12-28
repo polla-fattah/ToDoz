@@ -782,7 +782,10 @@ class _PermissionTileState extends State<_PermissionTile> {
   }
 }
 
-/// "Version 1.0.0 (build 2)", read from the installed app itself, so it can never drift from pubspec.yaml.
+/// The name of this release, shown beside its number. Change it here and in "Get ToDoz" on the website.
+const releaseName = 'Beta';
+
+/// "1.3.0 Beta (build 15)". The numbers are read from the installed app itself, so they can never drift from pubspec.yaml.
 class _VersionTile extends StatelessWidget {
   const _VersionTile();
 
@@ -794,8 +797,8 @@ class _VersionTile extends StatelessWidget {
           final text = info == null
               ? ''
               : info.buildNumber.isEmpty
-                  ? info.version
-                  : '${info.version} (build ${info.buildNumber})';
+                  ? '${info.version} $releaseName'
+                  : '${info.version} $releaseName (build ${info.buildNumber})';
           return ListTile(
             key: const Key('about-version'),
             leading: const Icon(Icons.info_outline),

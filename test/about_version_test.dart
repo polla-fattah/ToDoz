@@ -43,7 +43,7 @@ void main() {
     final tile = find.byKey(const Key('about-version'));
     await tester.ensureVisible(tile);
     expect(find.descendant(of: tile, matching: find.text('Version')), findsOneWidget);
-    expect(find.descendant(of: tile, matching: find.text('1.2.3 (build 7)')), findsOneWidget);
+    expect(find.descendant(of: tile, matching: find.text('1.2.3 $releaseName (build 7)')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });
@@ -52,7 +52,7 @@ void main() {
     await open(tester, build: '');
     final tile = find.byKey(const Key('about-version'));
     await tester.ensureVisible(tile);
-    expect(find.descendant(of: tile, matching: find.text('1.2.3')), findsOneWidget);
+    expect(find.descendant(of: tile, matching: find.text('1.2.3 $releaseName')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });
